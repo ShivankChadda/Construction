@@ -1,0 +1,2 @@
+[console_scripts]
+purchasebot = purchasebot.cli:main

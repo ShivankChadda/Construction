@@ -613,6 +613,7 @@ class RuleParser:
         lines = list(current or [])
         unclear: list[str] = []
         for raw in [p.strip() for p in re.split(r"[\n;]", text) if p.strip()]:
+            raw = re.sub(r"^(?:sir|sirji|ji)\b[\s,:-]*", "", raw, flags=re.IGNORECASE) or raw  # "Sir N1 Om Traders"
             m = _SLIP_REFS.match(raw)
             if not m or not m.group("rest").strip():
                 unclear.append(raw)

@@ -1,0 +1,20 @@
+Metadata-Version: 2.4
+Name: purchasebot
+Version: 0.1.0
+Summary: WhatsApp purchase-approval bot for multi-site construction: requisitions, purchase slips, signed approvals, Drive/Sheets log, site stock.
+Requires-Python: >=3.11
+Requires-Dist: anthropic>=1.15
+Requires-Dist: fastapi>=0.115
+Requires-Dist: uvicorn[standard]>=0.30
+Requires-Dist: httpx>=0.27
+Requires-Dist: pydantic>=2.7
+Requires-Dist: pydantic-settings>=2.3
+Requires-Dist: pyyaml>=6.0
+Requires-Dist: reportlab>=4.2
+Requires-Dist: cryptography>=42
+Requires-Dist: google-api-python-client>=2.130
+Requires-Dist: google-auth>=2.30
+Requires-Dist: google-auth-oauthlib>=1.2
+Provides-Extra: dev
+Requires-Dist: pytest>=8; extra == "dev"
+Requires-Dist: pymupdf>=1.24; extra == "dev"

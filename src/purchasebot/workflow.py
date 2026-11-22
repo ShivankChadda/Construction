@@ -45,6 +45,18 @@ log = logging.getLogger(__name__)
 HELP_WORDS = {"help", "menu", "start", "hi", "hello", "namaste", "madad", "?"}
 # A photo or message from logistics that is a shop's bill rather than a requirement list.
 BILL_WORDS = re.compile(r"\b(bill|invoice|cash ?memo|challan|receipt|parchi|purchi)\b", re.IGNORECASE)
+# Logistics writing to the office, not to the purchase flow: "Sir any plan of sending cement on Monday?",
+# "Bending wire bundle qty sir from Hira Metal ??", "Please guide path forward."
+ASK_WORDS = re.compile(
+    r"\?|\b(sir|sirji|please guide|guide (?:me|us)|path forward|any plan|kindly (?:advise|confirm|guide)|advi[sc]e|"
+    r"let (?:me|us) know|please (?:tell|confirm|suggest|reply)|what to do|how (?:many|much)|should (?:we|i)|"
+    r"shall (?:we|i)|can (?:we|i)|confused|kya|kitna|kitne|kitni|kab|kaise|kaun|batao|bataiye|bata do)\b",
+    re.IGNORECASE)
+# "need to be dispatched", "to be loaded", "not sent yet", or a question: a plan, not a report of a dispatch.
+NOT_DISPATCHED = re.compile(
+    r"\b(?:need(?:s|ed)? to be|to be|will be|should be|has to be|have to be|must be|yet to be|not)\s+"
+    r"(?:dispatch(?:ed)?|loaded|shipped|sent|handed over)\b|\?", re.IGNORECASE)
+CHITCHAT = re.compile(r"(?:(?:ok+|okay|thanks?|thank you|thx|noted|ji|sir|👍|🙏|👌)[\s.!,]*)+", re.IGNORECASE)
 
 
 class UserError(Exception):
@@ -198,13 +210,18 @@ class Bot:
         role_actions = {
             "engineer": {"RQ_OK", "RQ_EDIT", "RQ_X", "GR_ALL", "GR_SHORT"},
             "logistics": {"RQ_OK", "RQ_EDIT", "RQ_X", "SL_SEND", "SL_EDIT", "SL_X", "SITE", "PH_BILL", "PH_REQ",
-                          "BL_OK", "BL_X"},
-            "approver": {"AP_YES", "AP_NO", "AP_ASK", "AP_PYES", "AP_PNO"},
+                          "BL_OK", "BL_X", "ASK_SEND"},
+            "approver": {"AP_YES", "AP_NO", "AP_ASK", "AP_PYES", "AP_PNO", "AK_ANS", "AK_SLIP"},
         }.get(p.role, set())
         if action not in role_actions:
             return self._text(p, "That button isn't for you.")
         if p.role == "logistics" and action != "SITE":
             self._flush_batch(p.phone)
+            self._flush_asks(p.phone)
+        if action == "ASK_SEND":
+            return self._ask_sent(p, args[0])
+        if action in ("AK_ANS", "AK_SLIP"):
+            return self._ask_or_slip_chosen(p, action, args[0])
         if action.startswith("RQ_"):
             return self._req_button(p, action, int(args[0]))
         if action.startswith("SL_"):
@@ -231,6 +248,17 @@ class Bot:
 
     def _on_quote(self, p: Person, msg: Incoming, ob) -> bool:
         entity = ob["entity"] or ""
+        if entity.startswith("ask:") and msg.kind in ("text", "audio"):
+            # A reply on logistics' question is an answer for him, never a decision on a slip.
+            text = ("🎙 " + self._content(msg).heard) if msg.kind == "audio" else msg.text.strip()
+            qid = int(entity.split(":")[1])
+            if p.role in ("approver", "observer"):
+                self._answer_ask(p, qid, text)
+                return True
+            if p.role == "logistics" and ob["kind"] == "answer":
+                self._flush_asks(p.phone)
+                self._send_ask(p, [text], qid=qid)
+                return True
         if entity.startswith("bill:") and p.role in ("approver", "accounts"):
             # A reply on a shop bill is a comment for logistics, never a decision on a pending list.
             bill = store.load_bill(self.db, int(entity.split(":")[1]))
@@ -420,6 +448,8 @@ class Bot:
     def _as_logistics(self, p: Person, msg: Incoming) -> None:
         if not msg.forwarded:
             self._flush_batch(p.phone)
+        if msg.forwarded or msg.kind not in ("text", "audio"):
+            self._flush_asks(p.phone)
         state, data = self.db.get_state(p.phone)
         content = self._content(msg) if msg.kind != "text" else Content(msg.text, [], "text")
         text = content.text.strip()
@@ -460,8 +490,12 @@ class Bot:
         letters = "".join(s.letter for s in self.roster.sites)
         has_refs = bool(re.search(rf"\b[{letters}]\d{{1,5}}\b", text, re.IGNORECASE))
         # His dispatch posts from the group: "Car Nicobar Sector - items handed over to Prem…"
-        if DISPATCH_WORDS.search(text) and not has_refs:
+        if DISPATCH_WORDS.search(text) and not has_refs and not NOT_DISPATCHED.search(text):
             return self._dispatch_report(p, content)
+        if not msg.forwarded and msg.kind in ("text", "audio"):
+            if self._is_ask(p, text):
+                return self._add_ask(p, content)
+            self._flush_asks(p.phone)
         # Anything forwarded from the group, and photos of lists, are site requirements.
         if msg.forwarded or (content.source == "image" and not store.draft_slip_id(self.db, p.phone)):
             return self._group_requirement(p, content, forwarded=msg.forwarded)
@@ -503,30 +537,37 @@ class Bot:
         raw = self.db.kv_get(f"batch:{phone}")
         return json.loads(raw) if raw else {"reqs": [], "skipped": [], "unassigned": []}
 
-    def _arm_flush(self, phone: str) -> None:
+    def _arm_flush(self, phone: str, kind: str = "batch") -> None:
+        """Flush `kind` ("batch": forwards, "askbatch": questions for the office) once he stops sending."""
+        flush = self._flush_asks if kind == "askbatch" else self._flush_batch
         if self.s.forward_batch_seconds <= 0:
-            return self._flush_batch(phone)
-        old = self._timers.pop(phone, None)
+            return flush(phone)
+        old = self._timers.pop(f"{kind}:{phone}", None)
         if old:
             old.cancel()
 
         def fire():
             with self.lock:
-                self._flush_batch(phone)
+                flush(phone)
             self.sync_soon()
 
         t = threading.Timer(self.s.forward_batch_seconds, fire)
         t.daemon = True
-        self._timers[phone] = t
+        self._timers[f"{kind}:{phone}"] = t
         t.start()
 
     def flush_batches(self) -> None:
         with self.lock:
-            for row in self.db.q("SELECT k FROM kv WHERE k LIKE 'batch:%'"):
-                self._flush_batch(row["k"].split(":", 1)[1])
+            self._flush_all_batches()
+
+    def _flush_all_batches(self) -> None:
+        for row in self.db.q("SELECT k FROM kv WHERE k LIKE 'batch:%'"):
+            self._flush_batch(row["k"].split(":", 1)[1])
+        for row in self.db.q("SELECT k FROM kv WHERE k LIKE 'askbatch:%'"):
+            self._flush_asks(row["k"].split(":", 1)[1])
 
     def _flush_batch(self, phone: str) -> None:
-        t = self._timers.pop(phone, None)
+        t = self._timers.pop(f"batch:{phone}", None)
         if t:
             t.cancel()
         batch = self._batch(phone)
@@ -698,9 +739,10 @@ class Bot:
                     it = store.item_by_ref(self.db, l.ref)
                     if it:
                         open_items.append(it)
+        if CHITCHAT.fullmatch(text.strip()):
+            return  # "ok", "thanks sir": nothing to do, and nothing to say
         if not open_items and not current and not re.search(r"\d", text):
-            return self._text(p, "There are no open requirements right now, and that didn't look like a purchase line.\n"
-                                 "Send *help* to see what I can do.")
+            return self._offer_ask(p, text, "There are no open requirements right now, so that can't go on a purchase list.")
         vendors = list(dict.fromkeys([v.name for v in self.roster.vendors] + store.recent_vendor_names(self.db)))
         parsed = self.parser.parse_slip(text, open_items, vendors, [(s.code, s.name) for s in self.roster.sites],
                                         store.known_item_keys(self.db), current)
@@ -713,7 +755,11 @@ class Bot:
             msg += ("\n\nSay for each item where to buy it, e.g.\n_N17 N18 Om Traders_\n_N19 to N22 Hira Metals_\n"
                     "_N23 not available_\n_N24 already sent by MV Campbell Bay_\n_N25 not needed_\n"
                     "A voice note works too. Prices are optional.")
-            return self._text(p, msg)
+            self._text(p, msg)
+            letters = "".join(s.letter for s in self.roster.sites)
+            if not re.search(rf"\b[{letters}]\s?\d{{1,5}}\b", text, re.IGNORECASE):
+                self._offer_ask(p, text, "")
+            return
         now = clock.now_iso()
         with self.db.transaction():
             if draft_id is None:
@@ -1003,6 +1049,170 @@ class Bot:
             lines.append(f"{icon.get(s.status, '')} {s.slip_no} {s.status.lower()} · {inr(s.total)}{extra}")
         self._text(p, "\n".join(lines))
 
+    # ================================================================ questions for the office
+    #
+    # Abbas writes to the bot as he would to Sir: "Sir any plan of sending cement on Monday?",
+    # "Bending wire bundle qty from Hira Metal??". None of it is a requirement, a purchase line or a
+    # dispatch, so it goes to the approver and observers. A reply on it comes back to him, and his reply
+    # on that answer goes back to them. Nothing in this thread can approve a slip.
+
+    def _office(self) -> list[Person]:
+        return self.roster.by_role("approver", "observer")
+
+    def _is_ask(self, p: Person, text: str) -> bool:
+        t = text.strip()
+        if not t or CHITCHAT.fullmatch(t):
+            return False
+        letters = "".join(s.letter for s in self.roster.sites)
+        # "N17 Om Traders", "N 17 kitna?" (voice transcripts put a space in refs), "PS-42": the purchase flow
+        if re.search(rf"\b[{letters}]\s?\d{{1,5}}\b", t, re.IGNORECASE) or approval.find_slip_number(t) is not None:
+            return False
+        # While he is still typing to Sir, the next lines belong to the same message.
+        return bool(ASK_WORDS.search(t)) or bool(self.db.kv_get(f"askbatch:{p.phone}"))
+
+    def _add_ask(self, p: Person, content: Content) -> None:
+        key = f"askbatch:{p.phone}"
+        raw = self.db.kv_get(key)
+        texts = json.loads(raw) if raw else []
+        texts.append(("🎙 " if content.source == "voice" else "") + content.text.strip())
+        self.db.kv_set(key, json.dumps(texts, ensure_ascii=False))
+        if not raw and self.s.forward_batch_seconds > 0:
+            self._text(p, f"📝 Noted for {', '.join(o.name for o in self._office())}. Send anything else to add — "
+                          "it all goes to them in one message.")
+        self._arm_flush(p.phone, "askbatch")
+
+    def _flush_asks(self, phone: str) -> None:
+        t = self._timers.pop(f"askbatch:{phone}", None)
+        if t:
+            t.cancel()
+        raw = self.db.kv_get(f"askbatch:{phone}")
+        if not raw:
+            return
+        self.db.run("DELETE FROM kv WHERE k = ?", (f"askbatch:{phone}",))
+        p = self.roster.person(phone)
+        if p is not None:
+            self._send_ask(p, json.loads(raw))
+
+    def _send_ask(self, p: Person, texts: list[str], qid: int | None = None) -> None:
+        """A new question (qid None), or his reply to an answer on question `qid`."""
+        office = self._office()
+        if qid is not None and not self.db.kv_get(f"ask:{qid}"):
+            qid = None
+        if qid is None:
+            qid = self.db.next_counter("ask")
+            ask = {"from": p.phone, "to": [o.phone for o in office], "at": clock.now_iso(), "texts": [], "answered": ""}
+        else:
+            ask = json.loads(self.db.kv_get(f"ask:{qid}"))
+            ask.update(at=clock.now_iso(), answered="")
+        ask["texts"] += texts
+        self.db.kv_set(f"ask:{qid}", json.dumps(ask, ensure_ascii=False))
+        body = self._ask_body(p, texts, follow_up=len(ask["texts"]) > len(texts))
+        for o in office:
+            self.db.kv_set(f"askopen:{o.phone}", str(qid))
+            self._notify(o, f"{p.name} has a question for you",
+                         lambda o=o: self._text(o, body, kind="ask", entity=f"ask:{qid}"))
+        self.db.audit(p.phone, "ask", f"ask:{qid}", text="\n".join(texts))
+        n = f" ({len(texts)} messages)" if len(texts) > 1 else ""
+        self._text(p, f"📨 Sent to {', '.join(o.name for o in office)}{n}. Their reply will come to you here.")
+
+    def _ask_body(self, p: Person, texts: list[str], follow_up: bool = False) -> str:
+        lines = texts[0] if len(texts) == 1 else "\n".join(f"• {t}" for t in texts)
+        head = f"💬 *{p.name} replied:*" if follow_up else f"❓ *{p.name} asks:*"
+        return f"{head}\n{lines}\n\n_Reply to this message (swipe right on it) to answer {p.name}._"
+
+    def _open_ask(self, p: Person) -> tuple[int, dict] | None:
+        """The latest question sent to `p` that nobody has answered, if it came in the last 24 hours."""
+        qid = self.db.kv_get(f"askopen:{p.phone}")
+        raw = self.db.kv_get(f"ask:{qid}") if qid else ""
+        if not raw:
+            return None
+        ask = json.loads(raw)
+        if ask["answered"] or clock.now() - clock.parse(ask["at"]) > timedelta(hours=24):
+            return None
+        return int(qid), ask
+
+    def _answer_ask(self, p: Person, qid: int, text: str) -> None:
+        raw = self.db.kv_get(f"ask:{qid}")
+        asker = self.roster.person(json.loads(raw)["from"]) if raw else None
+        if asker is None:
+            return self._text(p, "I can't find that question any more.")
+        ask = json.loads(raw)
+        ask["answered"] = p.phone
+        self.db.kv_set(f"ask:{qid}", json.dumps(ask, ensure_ascii=False))
+        for phone in ask["to"]:
+            if self.db.kv_get(f"askopen:{phone}") == str(qid):
+                self.db.run("DELETE FROM kv WHERE k = ?", (f"askopen:{phone}",))
+        reply = f"💬 *{p.name}:* {text}\n\n_Reply to this message to answer {p.name}._"
+        if not self._notify(asker, f"{p.name} replied to your question",
+                            lambda: self._text(asker, reply, kind="answer", entity=f"ask:{qid}")):
+            # Outside his 24h window he gets the template; its button shows this reply.
+            self.db.kv_set(f"askreply:{asker.phone}", json.dumps({"qid": qid, "text": reply}, ensure_ascii=False))
+        for phone in ask["to"]:
+            o = self.roster.person(phone)
+            if o and o.phone != p.phone:  # so nobody answers twice
+                self._notify(o, f"{p.name} answered {asker.name}", lambda o=o: self._text(
+                    o, f"💬 {p.name} answered {asker.name}: {text}", kind="ask", entity=f"ask:{qid}"))
+        self.db.audit(p.phone, "ask_answer", f"ask:{qid}", text=text)
+        self._text(p, f"Sent to {asker.name}.")
+
+    def _offer_ask(self, p: Person, text: str, why: str) -> None:
+        """For a message the purchase flow can't use: one tap sends it to the office instead of a dead end."""
+        token = f"{self.db.next_counter('askstash'):x}"
+        self.db.kv_set(f"askstash:{token}", json.dumps({"text": text}, ensure_ascii=False))
+        names = ", ".join(o.name for o in self._office())
+        body = (f"{why}\n\n" if why else "") + f"If it's a message for Sir, tap below and I'll send it to {names}."
+        if why:
+            body += "\n_Send *help* to see what else I can do._"
+        self._buttons(p, body, [(f"ASK_SEND:{token}", "📨 Send to Sir")])
+
+    def _ask_sent(self, p: Person, token: str) -> None:
+        raw = self.db.kv_get(f"askstash:{token}")
+        if not raw:
+            return self._text(p, "Already sent.")
+        self.db.run("DELETE FROM kv WHERE k = ?", (f"askstash:{token}",))
+        self._send_ask(p, [json.loads(raw)["text"]])
+
+    def _ask_or_slip(self, p: Person, qid: int, ask: dict, pending: list[Slip], text: str, ref: str, voice: bool) -> None:
+        """'haan' typed (not swiped) while both a question from logistics and a slip are waiting: never guess."""
+        asker = self.roster.person(ask["from"])
+        who = asker.name if asker else "logistics"
+        token = f"{self.db.next_counter('askstash'):x}"
+        stash = {"qid": qid, "text": text, "ref": ref, "voice": voice}
+        buttons = [(f"AK_ANS:{token}", f"💬 Answer {who}")]
+        if len(pending) == 1:
+            stash.update(slip_id=pending[0].id, version=pending[0].version)
+            buttons.append((f"AK_SLIP:{token}", f"🧾 Decide {pending[0].slip_no}"))
+            body = f"\"{text}\" — is this your answer to {who}'s question, or your decision on {pending[0].slip_no}?"
+        else:
+            body = (f"\"{text}\" — is this your answer to {who}'s question?\n"
+                    "To decide a slip instead, reply on the slip's own message.")
+        self.db.kv_set(f"askstash:{token}", json.dumps(stash, ensure_ascii=False))
+        self._buttons(p, body, buttons, kind="confirm")
+
+    def _ask_or_slip_chosen(self, p: Person, action: str, token: str) -> None:
+        raw = self.db.kv_get(f"askstash:{token}")
+        if not raw:
+            return self._text(p, "Already done.")
+        self.db.run("DELETE FROM kv WHERE k = ?", (f"askstash:{token}",))
+        data = json.loads(raw)
+        if action == "AK_ANS":
+            return self._answer_ask(p, data["qid"], ("🎙 " if data["voice"] else "") + data["text"])
+        self._approver_text(p, data["slip_id"], data["version"], data["text"], data["ref"], data["voice"])
+
+    def _resend_open_ask(self, p: Person) -> None:
+        """After the 24h template: show the question it was about."""
+        if p.role == "logistics":
+            raw = self.db.kv_get(f"askreply:{p.phone}")
+            if raw:
+                self.db.run("DELETE FROM kv WHERE k = ?", (f"askreply:{p.phone}",))
+                r = json.loads(raw)
+                self._text(p, r["text"], kind="answer", entity=f"ask:{r['qid']}")
+            return
+        open_ask = self._open_ask(p)
+        asker = self.roster.person(open_ask[1]["from"]) if open_ask else None
+        if asker:
+            self._text(p, self._ask_body(asker, open_ask[1]["texts"]), kind="ask", entity=f"ask:{open_ask[0]}")
+
     # ================================================================ shop bills
 
     def _recent(self, iso: str, minutes: int) -> bool:
@@ -1213,6 +1423,13 @@ class Bot:
                 return self._text(p, f"There's no slip PS-{number:04d}.")
             return self._approver_text(p, slip.id, slip.version, approval.strip_slip_ref(text), msg.wamid, voice)
         pending = store.pending_slips(self.db)
+        open_ask = self._open_ask(p)
+        if open_ask:
+            qid, ask = open_ask
+            n = max((len(s.lines) for s in pending), default=1)
+            if not pending or approval.read_decision(text, n).kind == approval.QUERY:
+                return self._answer_ask(p, qid, ("🎙 " if voice else "") + text)
+            return self._ask_or_slip(p, qid, ask, pending, text, msg.wamid, voice)
         if len(pending) == 1:
             return self._approver_text(p, pending[0].id, pending[0].version, text, msg.wamid, voice)
         if not pending:
@@ -1451,6 +1668,7 @@ class Bot:
         self._text(p, sent)
 
     def _show_pending(self, p: Person) -> None:
+        self._resend_open_ask(p)
         if p.role in ("approver", *READERS):
             pending = store.pending_slips(self.db)
             if not pending:
@@ -1481,6 +1699,10 @@ class Bot:
             return self._show_pending(p)
         if t == "stock":
             return self._text(p, render.stock_text(store.stock_summary(self.db), self.roster))
+        open_ask = self._open_ask(p) if msg.kind in ("text", "audio") else None
+        if open_ask:  # observers decide nothing, so anything else is the answer to logistics
+            text = ("🎙 " + self._content(msg).heard) if msg.kind == "audio" else msg.text.strip()
+            return self._answer_ask(p, open_ask[0], text)
         self._text(p, render.help_text(p, self.roster))
 
     # ================================================================ dispatch & delivery
@@ -1742,8 +1964,7 @@ class Bot:
             self._draft_reminders(now)
             self._receipt_reminders(now)
             self._daily(now)
-            for row in self.db.q("SELECT k FROM kv WHERE k LIKE 'batch:%'"):  # in case a timer was lost in a restart
-                self._flush_batch(row["k"].split(":", 1)[1])
+            self._flush_all_batches()  # in case a timer was lost in a restart
         if self.gsync is not None:
             with self._sync_lock:
                 process_queue(self.db, self.gsync, self.roster)

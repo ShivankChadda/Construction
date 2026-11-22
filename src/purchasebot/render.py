@@ -266,7 +266,9 @@ def help_text(p: Person, roster: Roster) -> str:
             "• *edit PS-42* — pull back a slip to change it\n"
             "• *dispatch PS-42 Nicobar MV Campbell Bay* — send a slip's items to a site\n"
             "• *Nicobar: cement 50 bag* — enter a requirement for a site\n"
-            "• *slips* — recent slips   • *stock* — all-site stock"
+            "• *slips* — recent slips   • *stock* — all-site stock\n"
+            "• A question for Sir (_\"Monday cement jayega?\"_, _\"Hira se kitna lena hai?\"_) — just type it or send a\n"
+            "  voice note. I pass it to the office and bring their reply back here."
         )
     if p.role == "approver":
         return (
@@ -276,14 +278,17 @@ def help_text(p: Person, roster: Roster) -> str:
             "• *no* / *nahi* — reject\n"
             "• *3 nahi* — approve all except line 3\n"
             "• *only 1 2* — approve only lines 1 and 2\n"
-            "• anything else — sent to logistics as your question\n\n"
+            "• anything else — sent to logistics as your question\n"
+            "• *Questions from logistics* come here too: reply on the question (swipe right) to answer\n\n"
             "• *pending* — slips waiting for you   • *report* — this month's spend"
         )
     if p.role == "accounts":
         return (f"🙏 Namaste {p.name}. You receive approved purchase lists and every shop bill logistics records, "
                 "checked against the signed challan.\n• *report* — this month's spend and credit by shop\n"
                 "• *pending* — lists waiting for approval")
-    return f"🙏 Namaste {p.name}. You receive copies of approved purchase lists.\n• *report* — this month's spend\n• *pending* — lists waiting for approval"
+    return (f"🙏 Namaste {p.name}. You receive copies of approved purchase lists.\n• *report* — this month's spend\n"
+            "• *pending* — lists waiting for approval\n"
+            "• *Questions from logistics* come here too: reply on the question (swipe right) to answer")
 
 
 def split_text(text: str, limit: int = 3800) -> list[str]:

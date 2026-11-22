@@ -50,6 +50,7 @@ When it arrives:
   The bot shows the list with the **last rate paid** for each item and any alerts (new shop, more than asked,
   bought recently). Then tap **📤 Send for approval**. Sites are told about the not-available / already-sent items.
 - When Dad asks something, **reply to that message** (swipe right). Your answer goes back to him.
+- **A question for Sir?** Just type it, or send a voice note: *"Monday cement jayega? Hira se binding wire kitna lena hai?"* Several messages in a row go together as one. Sir's reply comes back in your chat; reply on it to continue. — सर से कुछ पूछना हो तो बस लिख दें या बोल दें, जवाब यहीं आएगा।
 - `edit PS-42` — pull a list back to change it.
 - **After approval you get one signed challan per shop.** Show each at its shop (on the phone or printed).
   The shop supplies only what is on its challan, on credit. The shopkeeper can scan the QR to check it.
@@ -81,6 +82,7 @@ Each purchase list comes as a **PDF + a summary + buttons**, grouped by site. Ev
 - A 🎙 voice reply also works. The bot shows what it heard and asks you to tap **Confirm**.
 - If several slips are waiting, **reply on the slip's own message** (swipe right on it), or write e.g. `yes PS-42`.
 - `pending` — slips waiting for you. `report` — this month's spending by site and vendor.
+- **Abbas's questions** (*"Monday cement jayega?"*) also come here, marked ❓. **Reply on the question** (swipe right) to answer him. A reply on a question never approves a slip. If you type *haan* without swiping while a slip is also waiting, the bot asks which one you meant. — अब्बास के सवाल का जवाब उसी मैसेज पर दें।
 
 When you approve, the list and **one challan per shop** are issued with **your name, initials stamp, date and a verification code**. Shops supply on credit only against these challans. Without your "yes", nothing carries your name.
 
