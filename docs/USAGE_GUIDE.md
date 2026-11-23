@@ -60,7 +60,7 @@ Words used: **indent** = our signed order to a shop (no prices). **Challan** = t
 - After approval you get **one signed indent per shop**. Krishna prints them and tells you (*"Collect them from the office"*). You can also show the PDF on your phone. The shop supplies only what's on its indent.
 
 **4. Bill or challan — बिल या चालान**
-- Give the shop's **challan or bill** to Krishna; she uploads it. Or send a 📷 photo yourself from the shop. Then a problem (extra quantity, higher rate, item not approved) shows up before you leave the counter. The same bill can't be recorded twice.
+- Give the shop's **challan or bill** to Krishna; he uploads it. Or send a 📷 photo yourself from the shop. Then a problem (extra quantity, higher rate, item not approved) shows up before you leave the counter. The same bill can't be recorded twice.
 
 **5. Delivery slip — डिलीवरी स्लिप**
 - When things are loaded, say how each item goes, one line per ship / bus:
