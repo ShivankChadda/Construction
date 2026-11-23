@@ -24,21 +24,21 @@ sites:
     aliases: [diglipur site]
 
 people:
-  # Site engineers — send requirements, confirm deliveries, report usage
+  # Site engineers — post requirements in the group, confirm deliveries, report usage.
+  # One person can look after several sites: `sites: [NIC, KAM]`.
   - name: Chandramohan
     phone: "9000000001"
     role: engineer
     site: NIC
-  - name: Siddhu
+  - name: Sidhu
     phone: "9000000002"
     role: engineer
     site: DIG
-    title: Supervisor
   - name: Ami                    # posts Diglipur requirements in the group
     phone: "9000000007"
     role: engineer
     site: DIG
-  - name: "Tambi Uncle"          # TODO: confirm — Kamorta engineer ("KEC Tambi Uncle" in the group)
+  - name: "Tambi Uncle"          # "KEC Tambi Uncle" in the group
     phone: "9000000003"
     role: engineer
     site: KAM
@@ -58,12 +58,15 @@ people:
     phone: "9000000005"
     role: approver
 
-  # Observers — get copies of approved lists and the daily summary; cannot approve
+  # Observers — get copies of approved slips and the daily summary; cannot approve.
+  # watch: true makes this person a live watcher: a copy of every message to and from the bot.
   - name: Shivank
     phone: "9000000006"
     role: observer
+    watch: false
 
-  # Accounts — like observers, and also get every shop bill Abbas records, checked against the challan
+  # Accounts — print the indents for Abbas, upload shop bills and challans (checked against the indent),
+  # and get the delivery slips and the bill-vs-delivery check.
   - name: Krishna
     title: Head Accountant
     phone: "9000000008"

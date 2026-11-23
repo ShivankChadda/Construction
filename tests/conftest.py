@@ -35,7 +35,20 @@ ROSTER = {
 }
 
 PHONES = {"chandra": "919000000001", "siddhu": "919000000002", "kam": "919000000003",
-          "abbas": "919000000004", "boss": "919000000005", "shivank": "919000000006", "krishna": "919000000008"}
+          "abbas": "919000000004", "boss": "919000000005", "shivank": "919000000006", "krishna": "919000000008",
+          "vijay": "919000000009"}
+
+# The trial: Vijay plays the engineer of all three sites, Shivank watches everything live.
+TRIAL_ROSTER = {
+    **ROSTER,
+    "people": [
+        {"name": "Vijay", "phone": "9000000009", "role": "engineer", "sites": ["NIC", "KAM", "DIG"]},
+        {"name": "Abbas", "phone": "9000000004", "role": "logistics"},
+        {"name": "Rajesh Chadda", "phone": "9000000005", "role": "approver", "initials": "RC", "title": "MD"},
+        {"name": "Krishna", "phone": "9000000008", "role": "accounts", "title": "Head Accountant"},
+        {"name": "Shivank", "phone": "9000000006", "role": "observer", "watch": True},
+    ],
+}
 
 
 class ScriptedSpeech:
@@ -75,8 +88,8 @@ class Chat:
 
     def tap(self, who: str, title_prefix: str, msg=None) -> None:
         msg = msg or self.wa.last(PHONES[who], "buttons")
-        bid = next(b for b, t in msg.buttons if t.startswith(title_prefix) or title_prefix in t)
-        self.bot.handle(Incoming(wamid=self.wamid(), phone=PHONES[who], kind="button", button_id=bid))
+        bid, title = next((b, t) for b, t in msg.buttons if t.startswith(title_prefix) or title_prefix in t)
+        self.bot.handle(Incoming(wamid=self.wamid(), phone=PHONES[who], kind="button", button_id=bid, text=title))
 
     def press(self, who: str, button_id: str) -> None:
         self.bot.handle(Incoming(wamid=self.wamid(), phone=PHONES[who], kind="button", button_id=button_id))
@@ -111,10 +124,10 @@ def make_settings(tmp_path, **kw) -> Settings:
 
 @pytest.fixture
 def make_chat(tmp_path):
-    def _make(parser=None, wa=None, **settings_kw):
+    def _make(parser=None, wa=None, roster=None, **settings_kw):
         settings = make_settings(tmp_path, **settings_kw)
         wa = wa or FakeWhatsApp()
-        bot = Bot(settings, DB(settings.database_path), roster_from_dict(ROSTER), wa, parser or RuleParser(),
+        bot = Bot(settings, DB(settings.database_path), roster_from_dict(roster or ROSTER), wa, parser or RuleParser(),
                   ScriptedSpeech(), Signer(settings.signing_key), None)
         return Chat(bot, wa)
 

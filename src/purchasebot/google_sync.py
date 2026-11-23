@@ -31,11 +31,11 @@ TABS: dict[str, list[str]] = {
     "Purchase Register": [
         "Key", "Slip No", "Line", "Status", "Site", "Item", "Qty", "Unit", "Vendor", "Rate", "Amount",
         "Requested Qty", "Req Ref", "Requisition", "Flags", "Prepared By", "Submitted", "Decided By", "Decided At",
-        "Verification Code", "PDF", "Dispatched", "Received Qty", "Received At", "Last Rate", "Est. Value", "Challan",
+        "Verification Code", "PDF", "Dispatched", "Received Qty", "Received At", "Last Rate", "Est. Value", "Indent",
     ],
     "Bills": [
-        "Key", "Bill Ref", "Line", "Shop", "Shop Bill No", "Bill Date", "Challan", "Item", "Qty", "Unit", "Rate",
-        "Amount", "On Challan", "Checks", "Bill Total", "GST", "Recorded By", "Recorded At", "Photo",
+        "Key", "Bill Ref", "Line", "Shop", "Shop Bill No", "Bill Date", "Indent", "Item", "Qty", "Unit", "Rate",
+        "Amount", "On Indent", "Checks", "Bill Total", "GST", "Recorded By", "Recorded At", "Photo",
     ],
     "Requisitions": [
         "Key", "Req No", "Line", "Ref", "Site", "Engineer", "Entered By", "Item", "Qty", "Unit", "Spec",
@@ -254,8 +254,9 @@ def _run_job(db: DB, sync: GoogleSync, roster: Roster, kind: str, key: str) -> N
         if req is None:
             return
         entered = roster.person(req.entered_by_phone)
+        # Keyed by the requisition the item was first logged in, so a merge ("update") moves no rows.
         sync.upsert("Requisitions", [[
-            f"{req.req_no or 'DRAFT-' + str(req.id)}#{it.line_no}", req.req_no or "", it.line_no, it.ref or "",
+            f"{it.asked_in or req.req_no or 'DRAFT-' + str(req.id)}#{it.line_no}", req.req_no or "", it.line_no, it.ref or "",
             roster.site_name(req.site_code), req.engineer_name, entered.name if entered else req.entered_by_phone,
             it.name, fmt_qty(it.qty), it.unit, it.spec, it.status, req.status, req.source, "yes" if req.urgent else "",
             req.needed_by, clock.fmt(req.submitted_at) if req.submitted_at else "",

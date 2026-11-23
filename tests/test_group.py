@@ -118,7 +118,7 @@ def test_bus_dispatch_caption_without_a_list(chat):
     chat.say("abbas", "Diglipur Sector - Welding glass loaded in Anand Bus AN01F3868 departed today at 10.00 AM. "
                       "Bus will be parked near BD BAR due to Puja festival. Transportation not paid.", forwarded=True)
     card = chat.texts("siddhu")
-    assert "Welding glass — 10 nos (PS-0001)" in card and "Gitti" not in card.split("DSP-0001")[1]
+    assert "Welding glass — 10 nos (Om Traders · PS-0001)" in card and "Gitti" not in card.split("DSP-0001")[1]
     assert "Transportation not paid" in card
     chat.say("siddhu", "received")
     assert "Approved but not dispatched yet" in chat.texts("siddhu") and "Gitti 20mm" in chat.last("siddhu").body

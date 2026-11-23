@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS requisitions (
   engineer_phone TEXT NOT NULL,
   engineer_name TEXT NOT NULL,
   entered_by_phone TEXT NOT NULL,
-  status TEXT NOT NULL,              -- DRAFT, SUBMITTED, CLOSED, CANCELLED
+  status TEXT NOT NULL,              -- DRAFT, SUBMITTED, CLOSED, CANCELLED, MERGED
   source TEXT NOT NULL,              -- text, voice, image
   raw_text TEXT NOT NULL DEFAULT '',
   needed_by TEXT NOT NULL DEFAULT '',
@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS requisitions (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   submitted_at TEXT,
-  reminded_at TEXT
+  reminded_at TEXT,
+  merged_into INTEGER                -- status MERGED: its items were moved into this requisition by "update"
 );
 
 CREATE TABLE IF NOT EXISTS req_items (
@@ -50,7 +51,9 @@ CREATE TABLE IF NOT EXISTS req_items (
   unit TEXT NOT NULL,
   spec TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'OPEN',  -- OPEN, IN_SLIP, ORDERED, REJECTED, CANCELLED, SENT, DROPPED
-  note TEXT NOT NULL DEFAULT ''         -- logistics remark: "not available at Om (18 Oct)", "already sent by MV X"
+  note TEXT NOT NULL DEFAULT '',        -- logistics remark: "not available at Om (18 Oct)", "already sent by MV X"
+  asked_at TEXT,                        -- when the site asked (kept when "update" merges requisitions)
+  asked_in TEXT                         -- the requisition it was first logged in (REQ-NIC-0012)
 );
 CREATE INDEX IF NOT EXISTS ix_req_items_ref ON req_items(ref);
 
@@ -72,6 +75,7 @@ CREATE TABLE IF NOT EXISTS slips (
   decided_by_name TEXT,
   decision_ref TEXT,                 -- WhatsApp message id of the approval
   decision_text TEXT,
+  decision_remark TEXT NOT NULL DEFAULT '',  -- approver's note printed on the indents ("bargain on sariya")
   signature TEXT,
   verify_code TEXT,
   pdf_path TEXT,
@@ -121,7 +125,9 @@ CREATE TABLE IF NOT EXISTS challans (
   drive_link TEXT,
   valid_until TEXT,
   created_at TEXT NOT NULL,
-  billed_at TEXT
+  billed_at TEXT,
+  printed_at TEXT,                         -- accounts printed it and handed it to logistics
+  printed_by TEXT
 );
 
 -- Shop bills logistics photographs after buying, checked against the challan.
@@ -134,6 +140,7 @@ CREATE TABLE IF NOT EXISTS bills (
   vendor_bill_no TEXT NOT NULL DEFAULT '',
   bill_date TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL,                    -- DRAFT, RECORDED, CANCELLED
+  doc_type TEXT NOT NULL DEFAULT 'BILL',   -- BILL (with rates) or CHALLAN (the shop's delivery challan, no rates)
   tax_total REAL NOT NULL DEFAULT 0,
   grand_total REAL NOT NULL DEFAULT 0,
   media TEXT NOT NULL DEFAULT '[]',        -- saved photo paths, JSON list
@@ -193,7 +200,8 @@ CREATE TABLE IF NOT EXISTS dispatches (
   status TEXT NOT NULL DEFAULT 'OPEN',  -- OPEN, RECEIVED
   received_at TEXT,
   received_by TEXT,
-  reminded_at TEXT
+  reminded_at TEXT,
+  pdf_path TEXT                      -- the delivery slip
 );
 
 CREATE TABLE IF NOT EXISTS dispatch_items (
@@ -285,9 +293,14 @@ class DB:
     # Columns added after the first release. CREATE TABLE IF NOT EXISTS leaves old tables alone,
     # so a database from an earlier version gets them here.
     _ADDED_COLUMNS = {
-        "req_items": [("note", "TEXT NOT NULL DEFAULT ''")],
+        "requisitions": [("merged_into", "INTEGER")],
+        "req_items": [("note", "TEXT NOT NULL DEFAULT ''"), ("asked_at", "TEXT"), ("asked_in", "TEXT")],
+        "slips": [("decision_remark", "TEXT NOT NULL DEFAULT ''")],
         "slip_lines": [("action", "TEXT NOT NULL DEFAULT 'BUY'"), ("remark", "TEXT NOT NULL DEFAULT ''"),
                        ("last_rate_name", "TEXT"), ("challan_id", "INTEGER")],
+        "challans": [("printed_at", "TEXT"), ("printed_by", "TEXT")],
+        "bills": [("doc_type", "TEXT NOT NULL DEFAULT 'BILL'")],
+        "dispatches": [("pdf_path", "TEXT")],
     }
 
     def _migrate(self) -> None:

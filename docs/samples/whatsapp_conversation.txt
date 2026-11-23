@@ -1,32 +1,22 @@
 === 10 Oct: an earlier purchase and its shop bill, so the bot has a last rate ===
 
-Chandramohan ▶ Cement OPC 53 grade 40 bags
-
-  ⇢ Chandramohan
-      📋 *Requirement – Nicobar* (draft, not sent yet)
-      
-      1. Cement OPC 53 grade — 40 bag
-
-  ⇢ Chandramohan
-      Is this list correct? You can also just send changes, e.g. "cement 60 bag" or "remove sand".
-      [1] ✅ Confirm
-      [2] ✏️ Change
-      [3] ❌ Cancel
-
-Chandramohan ▶ [taps ✅ Confirm]
-
-  ⇢ Chandramohan
-      ✅ Sent to Abbas as *REQ-NIC-0001*.
-      You'll get a message when the material is dispatched.
+Abbas ▶ ↪ forwarded from group: Nicobar requirement
+Cement OPC 53 grade 40 bags
 
   ⇢ Abbas
-      📥 *New requirement from Chandramohan*
+      📥 *Logged from the group* — 1 message
       
-      📋 *Requirement – Nicobar* (REQ-NIC-0001)
+      📍 *NICOBAR* — REQ-NIC-0001
+      N1 Cement OPC 53 grade — 40 bag
+      
+      To fix: *N1 60 bag* (change qty) · *remove N1*
+
+  ⇢ Chandramohan
+      ℹ️ Abbas logged these requirements for Nicobar from the group:
       
       N1 Cement OPC 53 grade — 40 bag
       
-      Reply *list* to see all open items.
+      If anything is wrong, tell him.
 
 Abbas ▶ N1 Om Traders
 
@@ -69,7 +59,8 @@ Abbas ▶ [taps 📤 Send for approval]
       
       Reply *yes* / *haan* to approve all, *no* to reject.
       To drop a line: *3 nahi*. To approve some: *only 1 2*.
-      Once approved, each shop gets its own signed challan; the bill is checked against it.
+      Once approved, each shop gets its own signed indent; the shop's bill is checked against it.
+      Approve with a note: *haan, sariya Hira se lena* — I'll ask you to confirm, then print it on the indents.
       Anything else you type goes to logistics as a question.
       [1] ✅ Approve all
       [2] ❌ Reject
@@ -82,161 +73,140 @@ Father's Full Name ▶ yes
 
   ⇢ Father's Full Name
       Done. ✅ *PS-0001 APPROVED* by Father's Full Name
-      Signed challans have gone to logistics, one per shop.
+      Indents (one per shop) have gone to Abbas, and to Krishna to print.
 
-  ⇢ Father's Full Name  📄 PS-0001_APPROVED.pdf  — PS-0001 — approved · code T4TT-BRGU-LLDH
+  ⇢ Father's Full Name  📄 PS-0001_APPROVED.pdf  — PS-0001 — approved · code BTR7-FAXK-HAMN
 
   ⇢ Abbas
       ✅ *PS-0001 APPROVED* by Father's Full Name
       Reply: "yes"
       
-      Verification code: *T4TT-BRGU-LLDH*
+      Verification code: *BTR7-FAXK-HAMN*
       
-      *Challans* (show each at its shop):
-      🏪 *PS-0001-1* Om Traders — 1 item
+      *Indents* (one per shop):
+      🏪 *IND-0001-1* Om Traders — 1 item
       
-      Buy only what is on each challan. After buying, send a 📷 *photo of the shop's bill* — I'll check it against the challan. When loaded, send *dispatch PS-0001 <site> <vessel/vehicle>*.
+      Krishna will print them for you; you can also show the PDF at the shop. Buy only what is on each indent. After buying, send a 📷 *photo of the shop's bill or challan* (or give it to accounts to upload) — I'll check it against the indent. When it's loaded, send the delivery slip, e.g. *dispatch N1 N2 MV Campbell Bay*.
 
-  ⇢ Abbas  📄 PS-0001_APPROVED.pdf  — PS-0001 — approved · code T4TT-BRGU-LLDH
+  ⇢ Abbas  📄 PS-0001_APPROVED.pdf  — PS-0001 — approved · code BTR7-FAXK-HAMN
 
-  ⇢ Abbas  📄 PS-0001-1.pdf  — PS-0001-1 · Om Traders — show this at the shop
+  ⇢ Abbas  📄 IND-0001-1.pdf  — IND-0001-1 · Om Traders — indent for the shop
+
+  ⇢ Krishna
+      ✅ *PS-0001 APPROVED* by Father's Full Name
+      Reply: "yes"
+      
+      Verification code: *BTR7-FAXK-HAMN*
+
+  ⇢ Krishna  📄 IND-0001_print.pdf  — PS-0001 indents — 1 page(s), one per shop. Print and hand to Abbas.
+
+  ⇢ Krishna
+      🖨 Tap when the 1 indent(s) for PS-0001 are printed and handed to Abbas.
+      [1] 🖨 Printed
 
   ⇢ Shivank
       ✅ *PS-0001 APPROVED* by Father's Full Name
       Reply: "yes"
       
-      Verification code: *T4TT-BRGU-LLDH*
+      Verification code: *BTR7-FAXK-HAMN*
 
-  ⇢ Shivank  📄 PS-0001_APPROVED.pdf  — PS-0001 — approved · code T4TT-BRGU-LLDH
-
-  ⇢ Krishna
-      ✅ *PS-0001 APPROVED* by Father's Full Name
-      Reply: "yes"
-      
-      Verification code: *T4TT-BRGU-LLDH*
-
-  ⇢ Krishna  📄 PS-0001_APPROVED.pdf  — PS-0001 — approved · code T4TT-BRGU-LLDH
+  ⇢ Shivank  📄 PS-0001_APPROVED.pdf  — PS-0001 — approved · code BTR7-FAXK-HAMN
 
   ⇢ Chandramohan
       🧾 *PS-0001* update for Nicobar:
       ✅ N1 Cement OPC 53 grade 40 bag — approved for purchase
 
-Abbas ▶ Bill 4410
+Krishna ▶ Bill 4410
 Cement OPC 53 grade 40 bag 395
 
-  ⇢ Abbas
-      🧾 *Bill BL-0001* — Om Traders (bill no 4410)
-      Against challan *PS-0001-1* (Om Traders, approved by Father's Full Name on 10 Oct 2026)
+  ⇢ Krishna
+      🧾 *Bill BL-0001* — Om Traders (no. 4410)
+      Against indent *IND-0001-1* (Om Traders, approved by Father's Full Name on 10 Oct 2026)
       
       1. Cement OPC 53 grade — 40 bag × ₹395 = *₹15,800* ✅
       
       Lines ₹15,800 · *Total ₹15,800*
       
-      ✔ Matches the approved challan.
+      ✔ Matches the approved indent.
 
-  ⇢ Abbas
+  ⇢ Krishna
       Is this bill read correctly? If not, send a clearer photo.
       [1] ✅ Record bill
       [2] 🗑 Discard
 
-Abbas ▶ [taps ✅ Record bill]
+Krishna ▶ [taps ✅ Record bill]
+
+  ⇢ Abbas
+      🧾 *Bill BL-0001* — Om Traders (no. 4410)
+      Against indent *IND-0001-1* (Om Traders, approved by Father's Full Name on 10 Oct 2026)
+      _Recorded by Krishna_
+      
+      1. Cement OPC 53 grade — 40 bag × ₹395 = *₹15,800* ✅
+      
+      Lines ₹15,800 · *Total ₹15,800*
+      
+      ✔ Matches the approved indent.
+      
+      When it's loaded, send the delivery slip: *dispatch N1 <ship or bus>*, e.g. _dispatch N1 N2 MV Campbell Bay_.
 
   ⇢ Father's Full Name
-      🧾 *Bill BL-0001* — Om Traders (bill no 4410)
-      Against challan *PS-0001-1* (Om Traders, approved by Father's Full Name on 10 Oct 2026)
-      _Recorded by Abbas_
+      🧾 *Bill BL-0001* — Om Traders (no. 4410)
+      Against indent *IND-0001-1* (Om Traders, approved by Father's Full Name on 10 Oct 2026)
+      _Recorded by Krishna_
       
       1. Cement OPC 53 grade — 40 bag × ₹395 = *₹15,800* ✅
       
       Lines ₹15,800 · *Total ₹15,800*
       
-      ✔ Matches the approved challan.
+      ✔ Matches the approved indent.
 
   ⇢ Krishna
-      🧾 *Bill BL-0001* — Om Traders (bill no 4410)
-      Against challan *PS-0001-1* (Om Traders, approved by Father's Full Name on 10 Oct 2026)
-      _Recorded by Abbas_
-      
-      1. Cement OPC 53 grade — 40 bag × ₹395 = *₹15,800* ✅
-      
-      Lines ₹15,800 · *Total ₹15,800*
-      
-      ✔ Matches the approved challan.
-
-  ⇢ Abbas
-      ✅ *BL-0001* recorded and sent to Father's Full Name, Krishna.
-      
-      When loaded, send *dispatch PS-0001 <site> <vessel/vehicle>*.
+      ✅ *BL-0001* (shop bill) recorded and sent to Abbas, Father's Full Name.
 
 
-=== 18 Oct: three sites send requirements ===
+=== 18 Oct: the sites post in the 'Kailash Material' group; Abbas forwards each post as it comes ===
 
-Chandramohan ▶ Cement OPC 53 grade 50 bags
+Abbas ▶ ↪ forwarded from group: Nicobar site requirements --
+Cement OPC 53 grade 50 bags
 TMT 12mm 2 mt
-River sand 3 truck
-
-  ⇢ Chandramohan
-      📋 *Requirement – Nicobar* (draft, not sent yet)
-      
-      1. Cement OPC 53 grade — 50 bag
-      2. TMT 12mm — 2 mt
-      3. River sand — 3 truck
-
-  ⇢ Chandramohan
-      Is this list correct? You can also just send changes, e.g. "cement 60 bag" or "remove sand".
-      [1] ✅ Confirm
-      [2] ✏️ Change
-      [3] ❌ Cancel
-
-Chandramohan ▶ [taps ✅ Confirm]
-
-  ⇢ Chandramohan
-      ✅ Sent to Abbas as *REQ-NIC-0002*.
-      You'll get a message when the material is dispatched.
 
   ⇢ Abbas
-      📥 *New requirement from Chandramohan*
+      📥 *Logged from the group* — 1 message
       
-      📋 *Requirement – Nicobar* (REQ-NIC-0002)
+      📍 *NICOBAR* — REQ-NIC-0002
+      N2 Cement OPC 53 grade — 50 bag
+      N3 TMT 12mm — 2 mt
+      
+      To fix: *N2 60 bag* (change qty) · *remove N2*
+
+  ⇢ Chandramohan
+      ℹ️ Abbas logged these requirements for Nicobar from the group:
       
       N2 Cement OPC 53 grade — 50 bag
       N3 TMT 12mm — 2 mt
-      N4 River sand — 3 truck
       
-      Reply *list* to see all open items.
+      If anything is wrong, tell him.
 
-Tambi Uncle ▶ binding wire 25 kg
+Abbas ▶ ↪ forwarded from group: Kamorta requirement
+binding wire 25 kg
 shuttering ply 20 sheet
 
-  ⇢ Tambi Uncle
-      📋 *Requirement – Kamorta* (draft, not sent yet)
-      
-      1. Binding wire — 25 kg
-      2. Shuttering ply — 20 sheet
-
-  ⇢ Tambi Uncle
-      Is this list correct? You can also just send changes, e.g. "cement 60 bag" or "remove sand".
-      [1] ✅ Confirm
-      [2] ✏️ Change
-      [3] ❌ Cancel
-
-Tambi Uncle ▶ [taps ✅ Confirm]
-
-  ⇢ Tambi Uncle
-      ✅ Sent to Abbas as *REQ-KAM-0001*.
-      You'll get a message when the material is dispatched.
-
   ⇢ Abbas
-      📥 *New requirement from Tambi Uncle*
+      📥 *Logged from the group* — 1 message
       
-      📋 *Requirement – Kamorta* (REQ-KAM-0001)
+      📍 *KAMORTA* — REQ-KAM-0001
+      K1 Binding wire — 25 kg
+      K2 Shuttering ply — 20 sheet
+      
+      To fix: *K1 60 kg* (change qty) · *remove K1*
+
+  ⇢ Tambi Uncle
+      ℹ️ Abbas logged these requirements for Kamorta from the group:
       
       K1 Binding wire — 25 kg
       K2 Shuttering ply — 20 sheet
       
-      Reply *list* to see all open items.
-
-(Diglipur posts in the 'Kailash Material' group as usual; Abbas forwards it to the bot)
+      If anything is wrong, tell him.
 
 Abbas ▶ ↪ forwarded from group: Diglipur site requirements --
 1). Cement OPC 53 grade 30 bag
@@ -253,7 +223,7 @@ Abbas ▶ ↪ forwarded from group: Diglipur site requirements --
       
       To fix: *D1 60 bag* (change qty) · *remove D1*
 
-  ⇢ Siddhu
+  ⇢ Sidhu
       ℹ️ Abbas logged these requirements for Diglipur from the group:
       
       D1 Cement OPC 53 grade — 30 bag
@@ -271,33 +241,58 @@ Abbas ▶ ↪ forwarded from group: Diglipur site requirements --
       
       If anything is wrong, tell him.
 
-Abbas ▶ list
+Abbas ▶ ↪ forwarded from group: Nicobar requirement
+River sand 3 truck
 
   ⇢ Abbas
-      📋 *Open requirements* (8 items)
+      📥 *Logged from the group* — 1 message
       
-      📍 *NICOBAR* — Chandramohan
+      📍 *NICOBAR* — REQ-NIC-0003
+      N4 River sand — 3 truck
+      
+      To fix: *N4 60 truck* (change qty) · *remove N4*
+      Nicobar now has more than one requisition. Send *update* to make one slip per site.
+
+  ⇢ Chandramohan
+      ℹ️ Abbas logged these requirements for Nicobar from the group:
+      
+      N4 River sand — 3 truck
+      
+      If anything is wrong, tell him.
+
+(Four messages so far. Abbas types 'update': one requisition slip per site)
+
+Abbas ▶ update
+
+  ⇢ Abbas
+      📋 *Requisition slips updated* — 4 messages → 3 slips
+      
+      📍 *NICOBAR* — REQ-NIC-0002 · Chandramohan
+      _2 messages: 9:00 AM, 11:00 AM (REQ-NIC-0003)_
       *N2* Cement OPC 53 grade — 50 bag
       *N3* TMT 12mm — 2 mt
       *N4* River sand — 3 truck
       
-      📍 *KAMORTA* — Tambi Uncle
+      📍 *KAMORTA* — REQ-KAM-0001 · Tambi Uncle
+      _1 message: 9:30 AM_
       *K1* Binding wire — 25 kg
       *K2* Shuttering ply — 20 sheet
       
-      📍 *DIGLIPUR* — Siddhu, Ami
+      📍 *DIGLIPUR* — REQ-DIG-0001 · Sidhu, Ami
+      _1 message: 9:35 AM_
       *D1* Cement OPC 53 grade — 30 bag
       *D2* Gitti 20mm — 4 brass
       *D3* Welding goggles — 10 nos
       
-      Say where to buy each item (voice note is fine, prices optional):
-      _D1 Om Traders_
-      _N2 to N5 Hira Metals_
-      _N6 not available_ · _N7 already sent by MV Campbell Bay_ · _N8 not needed_
+      Next: say which shop for each item, e.g. _N1 N2 Om Traders_, _N3 nahi mila_ — I'll make the purchase slip for approval.
 
-  ⇢ Abbas  📄 requirements-20261018-1200.pdf  — Open requirements by site — for the market
+  ⇢ Abbas  📄 REQ-NIC-0002_20261018-1100.pdf  — REQ-NIC-0002 · Nicobar requisition slip (3 items)
 
-(Abbas says which shop for each item - usually a voice note - with no prices)
+  ⇢ Abbas  📄 REQ-KAM-0001_20261018-1100.pdf  — REQ-KAM-0001 · Kamorta requisition slip (2 items)
+
+  ⇢ Abbas  📄 REQ-DIG-0001_20261018-1100.pdf  — REQ-DIG-0001 · Diglipur requisition slip (3 items)
+
+(Abbas says which shop for each item — usually a voice note — with no prices)
 
 Abbas ▶ N2 N4 Om Traders
 N3 Hira Metals
@@ -386,13 +381,14 @@ Abbas ▶ [taps 📤 Send for approval]
       
       Reply *yes* / *haan* to approve all, *no* to reject.
       To drop a line: *3 nahi*. To approve some: *only 1 2*.
-      Once approved, each shop gets its own signed challan; the bill is checked against it.
+      Once approved, each shop gets its own signed indent; the shop's bill is checked against it.
+      Approve with a note: *haan, sariya Hira se lena* — I'll ask you to confirm, then print it on the indents.
       Anything else you type goes to logistics as a question.
       [1] ✅ Approve all
       [2] ❌ Reject
       [3] ❓ Ask logistics
 
-  ⇢ Siddhu
+  ⇢ Sidhu
       📝 *Abbas* on your requirements (Diglipur):
       ⏳ D2 Gitti 20mm — not available: nahi mila, next week _(stays pending)_
       📦 D3 Welding goggles — already sent: already sent MV Swaraj Dweep
@@ -428,66 +424,67 @@ Abbas ▶ Om aur Hira ke paas shuttering ply nahi tha
   ⇢ Abbas
       Sent to Father's Full Name.
 
-Father's Full Name ▶ 5 nahi
+(Dad approves, with a note for Abbas and the shops)
+
+Father's Full Name ▶ haan, cement ka rate check karna
 
   ⇢ Father's Full Name
-      *PS-0002* — please confirm:
-      ✅ Approve line 1, 2, 3, 4, 6 (est. ₹31,600)
-      ❌ Reject line 5
+      *PS-0002* — approve all 6 items (est. ₹31,600) with this note on the indents?
+      📝 "haan, cement ka rate check karna"
       
-      [1] ✅ Confirm
-      [2] ↩️ Cancel
+      Or send it to Abbas as a question and decide later.
+      [1] ✅ Approve + note
+      [2] 💬 Only ask
 
-Father's Full Name ▶ [taps ✅ Confirm]
+Father's Full Name ▶ [taps ✅ Approve + note]
 
   ⇢ Father's Full Name
-      Done. 🟡 *PS-0002 PARTLY APPROVED* by Father's Full Name — est. ₹31,600
-      Signed challans have gone to logistics, one per shop.
+      Done. ✅ *PS-0002 APPROVED* by Father's Full Name — est. ₹31,600
+      Indents (one per shop) have gone to Abbas, and to Krishna to print.
+      📝 Your note is printed on the indents: "haan, cement ka rate check karna"
 
-  ⇢ Father's Full Name  📄 PS-0002_PARTIAL.pdf  — PS-0002 — partial · code BYSN-X3JE-LZVT
+  ⇢ Father's Full Name  📄 PS-0002_APPROVED.pdf  — PS-0002 — approved · code M33C-7OYC-TVSD
 
   ⇢ Abbas
-      🟡 *PS-0002 PARTLY APPROVED* by Father's Full Name — est. ₹31,600
-      Reply: "5 nahi"
+      ✅ *PS-0002 APPROVED* by Father's Full Name — est. ₹31,600
+      📝 *Note from Father's Full Name:* "haan, cement ka rate check karna"
       
-      Not approved — do *not* buy:
-      ❌ 5. Shuttering ply (Sagar Hardware)
+      Verification code: *M33C-7OYC-TVSD*
       
-      Verification code: *BYSN-X3JE-LZVT*
+      *Indents* (one per shop):
+      🏪 *IND-0002-1* Om Traders — 3 items
+      🏪 *IND-0002-2* Hira Metals — 2 items
+      🏪 *IND-0002-3* Sagar Hardware — 1 item
       
-      *Challans* (show each at its shop):
-      🏪 *PS-0002-1* Om Traders — 3 items
-      🏪 *PS-0002-2* Hira Metals — 2 items
-      
-      Buy only what is on each challan. After buying, send a 📷 *photo of the shop's bill* — I'll check it against the challan. When loaded, send *dispatch PS-0002 <site> <vessel/vehicle>*.
+      Krishna will print them for you; you can also show the PDF at the shop. Buy only what is on each indent. After buying, send a 📷 *photo of the shop's bill or challan* (or give it to accounts to upload) — I'll check it against the indent. When it's loaded, send the delivery slip, e.g. *dispatch N1 N2 MV Campbell Bay*.
 
-  ⇢ Abbas  📄 PS-0002_PARTIAL.pdf  — PS-0002 — partial · code BYSN-X3JE-LZVT
+  ⇢ Abbas  📄 PS-0002_APPROVED.pdf  — PS-0002 — approved · code M33C-7OYC-TVSD
 
-  ⇢ Abbas  📄 PS-0002-1.pdf  — PS-0002-1 · Om Traders — show this at the shop
+  ⇢ Abbas  📄 IND-0002-1.pdf  — IND-0002-1 · Om Traders — indent for the shop
 
-  ⇢ Abbas  📄 PS-0002-2.pdf  — PS-0002-2 · Hira Metals — show this at the shop
+  ⇢ Abbas  📄 IND-0002-2.pdf  — IND-0002-2 · Hira Metals — indent for the shop
 
-  ⇢ Shivank
-      🟡 *PS-0002 PARTLY APPROVED* by Father's Full Name — est. ₹31,600
-      Reply: "5 nahi"
-      
-      Not approved — do *not* buy:
-      ❌ 5. Shuttering ply (Sagar Hardware)
-      
-      Verification code: *BYSN-X3JE-LZVT*
-
-  ⇢ Shivank  📄 PS-0002_PARTIAL.pdf  — PS-0002 — partial · code BYSN-X3JE-LZVT
+  ⇢ Abbas  📄 IND-0002-3.pdf  — IND-0002-3 · Sagar Hardware — indent for the shop
 
   ⇢ Krishna
-      🟡 *PS-0002 PARTLY APPROVED* by Father's Full Name — est. ₹31,600
-      Reply: "5 nahi"
+      ✅ *PS-0002 APPROVED* by Father's Full Name — est. ₹31,600
+      📝 *Note from Father's Full Name:* "haan, cement ka rate check karna"
       
-      Not approved — do *not* buy:
-      ❌ 5. Shuttering ply (Sagar Hardware)
-      
-      Verification code: *BYSN-X3JE-LZVT*
+      Verification code: *M33C-7OYC-TVSD*
 
-  ⇢ Krishna  📄 PS-0002_PARTIAL.pdf  — PS-0002 — partial · code BYSN-X3JE-LZVT
+  ⇢ Krishna  📄 IND-0002_print.pdf  — PS-0002 indents — 3 page(s), one per shop. Print and hand to Abbas.
+
+  ⇢ Krishna
+      🖨 Tap when the 3 indent(s) for PS-0002 are printed and handed to Abbas.
+      [1] 🖨 Printed
+
+  ⇢ Shivank
+      ✅ *PS-0002 APPROVED* by Father's Full Name — est. ₹31,600
+      📝 *Note from Father's Full Name:* "haan, cement ka rate check karna"
+      
+      Verification code: *M33C-7OYC-TVSD*
+
+  ⇢ Shivank  📄 PS-0002_APPROVED.pdf  — PS-0002 — approved · code M33C-7OYC-TVSD
 
   ⇢ Chandramohan
       🧾 *PS-0002* update for Nicobar:
@@ -498,9 +495,9 @@ Father's Full Name ▶ [taps ✅ Confirm]
   ⇢ Tambi Uncle
       🧾 *PS-0002* update for Kamorta:
       ✅ K1 Binding wire 25 kg — approved for purchase
-      ❌ K2 Shuttering ply — not approved
+      ✅ K2 Shuttering ply 20 sheet — approved for purchase
 
-  ⇢ Siddhu
+  ⇢ Sidhu
       🧾 *PS-0002* update for Diglipur:
       ✅ D1 Cement OPC 53 grade 30 bag — approved for purchase
 
@@ -508,36 +505,537 @@ Father's Full Name ▶ [taps ✅ Confirm]
       🧾 *PS-0002* update for Diglipur:
       ✅ D1 Cement OPC 53 grade 30 bag — approved for purchase
 
-(Abbas buys at Om Traders against its challan and sends the bill)
+(Krishna prints the indents and hands them to Abbas)
 
-Abbas ▶ Bill 5120
-Cement OPC 53 grade 50 bag 420
-River sand 3 truck 9500
-Cement OPC 53 grade 30 bag 420
+Krishna ▶ [taps 🖨 Printed]
 
   ⇢ Abbas
-      🧾 *Bill BL-0002* — Om Traders (bill no 5120)
-      Against challan *PS-0002-1* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
+      🖨 Krishna has printed the indents for *PS-0002*: IND-0002-1 Om Traders, IND-0002-2 Hira Metals, IND-0002-3 Sagar Hardware. Collect them from the office.
+
+  ⇢ Krishna
+      ✅ Marked printed. Abbas has been told.
+
+(Om Traders gives a delivery challan, Hira Metals a bill. Abbas hands both to Krishna, who uploads them)
+
+Krishna ▶ Challan 77
+Cement OPC 53 grade 50 bag
+River sand 3 truck
+Cement OPC 53 grade 30 bag
+
+  ⇢ Krishna
+      🧾 *Shop challan BL-0002* — Om Traders (no. 77)
+      Against indent *IND-0002-1* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
       
-      1. Cement OPC 53 grade — 50 bag × ₹420 = *₹21,000*
-          ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
-      2. River sand — 3 truck × ₹9,500 = *₹28,500* ✅
-      3. Cement OPC 53 grade — 30 bag × ₹420 = *₹12,600*
-          ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
+      1. Cement OPC 53 grade — 50 bag ✅
+      2. River sand — 3 truck ✅
+      3. Cement OPC 53 grade — 30 bag ✅
       
-      Lines ₹62,100 · *Total ₹62,100*
+      _Delivery challan: quantities only, no rates. Rates are checked when the shop's bill comes._
+      
+      ✔ Matches the approved indent.
+
+  ⇢ Krishna
+      Is this shop challan read correctly? If not, send a clearer photo.
+      [1] ✅ Record challan
+      [2] 🗑 Discard
+
+Krishna ▶ [taps ✅ Record challan]
 
   ⇢ Abbas
+      🧾 *Shop challan BL-0002* — Om Traders (no. 77)
+      Against indent *IND-0002-1* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
+      _Recorded by Krishna_
+      
+      1. Cement OPC 53 grade — 50 bag ✅
+      2. River sand — 3 truck ✅
+      3. Cement OPC 53 grade — 30 bag ✅
+      
+      _Delivery challan: quantities only, no rates. Rates are checked when the shop's bill comes._
+      
+      ✔ Matches the approved indent.
+      
+      When it's loaded, send the delivery slip: *dispatch N2 N4 D1 <ship or bus>*, e.g. _dispatch N1 N2 MV Campbell Bay_.
+
+  ⇢ Father's Full Name
+      🧾 *Shop challan BL-0002* — Om Traders (no. 77)
+      Against indent *IND-0002-1* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
+      _Recorded by Krishna_
+      
+      1. Cement OPC 53 grade — 50 bag ✅
+      2. River sand — 3 truck ✅
+      3. Cement OPC 53 grade — 30 bag ✅
+      
+      _Delivery challan: quantities only, no rates. Rates are checked when the shop's bill comes._
+      
+      ✔ Matches the approved indent.
+
+  ⇢ Krishna
+      ✅ *BL-0002* (shop challan) recorded and sent to Abbas, Father's Full Name.
+      The shop's bill with rates will be checked against the same indent when it comes.
+
+Krishna ▶ Bill 9001
+TMT 12mm 2 mt 64000
+Binding wire 25 kg 95
+
+  ⇢ Krishna
+      🧾 *Bill BL-0003* — Hira Metals (no. 9001)
+      Against indent *IND-0002-2* (Hira Metals, approved by Father's Full Name on 18 Oct 2026)
+      
+      1. TMT 12mm — 2 mt × ₹64,000 = *₹1,28,000* ✅
+      2. Binding wire — 25 kg × ₹95 = *₹2,375* ✅
+      
+      Lines ₹1,30,375 · *Total ₹1,30,375*
+      
+      ✔ Matches the approved indent.
+
+  ⇢ Krishna
       Is this bill read correctly? If not, send a clearer photo.
       [1] ✅ Record bill
       [2] 🗑 Discard
 
-Abbas ▶ [taps ✅ Record bill]
+Krishna ▶ [taps ✅ Record bill]
+
+  ⇢ Abbas
+      🧾 *Bill BL-0003* — Hira Metals (no. 9001)
+      Against indent *IND-0002-2* (Hira Metals, approved by Father's Full Name on 18 Oct 2026)
+      _Recorded by Krishna_
+      
+      1. TMT 12mm — 2 mt × ₹64,000 = *₹1,28,000* ✅
+      2. Binding wire — 25 kg × ₹95 = *₹2,375* ✅
+      
+      Lines ₹1,30,375 · *Total ₹1,30,375*
+      
+      ✔ Matches the approved indent.
+      
+      When it's loaded, send the delivery slip: *dispatch N3 K1 <ship or bus>*, e.g. _dispatch N1 N2 MV Campbell Bay_.
 
   ⇢ Father's Full Name
-      🧾 *Bill BL-0002* — Om Traders (bill no 5120)
-      Against challan *PS-0002-1* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
-      _Recorded by Abbas_
+      🧾 *Bill BL-0003* — Hira Metals (no. 9001)
+      Against indent *IND-0002-2* (Hira Metals, approved by Father's Full Name on 18 Oct 2026)
+      _Recorded by Krishna_
+      
+      1. TMT 12mm — 2 mt × ₹64,000 = *₹1,28,000* ✅
+      2. Binding wire — 25 kg × ₹95 = *₹2,375* ✅
+      
+      Lines ₹1,30,375 · *Total ₹1,30,375*
+      
+      ✔ Matches the approved indent.
+
+  ⇢ Krishna
+      ✅ *BL-0003* (shop bill) recorded and sent to Abbas, Father's Full Name.
+
+(Abbas sends the delivery slip: how each item goes)
+
+Abbas ▶ dispatch
+N2 N3 N4 MV Campbell Bay
+K1 Anand bus
+D1 MV Swaraj Dweep
+
+  ⇢ Chandramohan
+      🚚 *Delivery slip DSP-0001 → Nicobar*
+      _via MV Campbell Bay_
+      
+      1. N2 Cement OPC 53 grade — 50 bag (Om Traders · PS-0002)
+      2. N3 TMT 12mm — 2 mt (Hira Metals · PS-0002)
+      3. N4 River sand — 3 truck (Om Traders · PS-0002)
+      
+      When it reaches site, tap *All received*, or *Short/damaged* to tell what actually came.
+
+  ⇢ Chandramohan  📄 DSP-0001.pdf  — DSP-0001 delivery slip
+
+  ⇢ Chandramohan
+      DSP-0001: did everything arrive?
+      [1] ✅ All received
+      [2] ⚠️ Short/damaged
+
+  ⇢ Father's Full Name
+      🚚 *Delivery slip DSP-0001 → Nicobar*
+      _via MV Campbell Bay · sent by Abbas_
+      
+      1. N2 Cement OPC 53 grade — 50 bag (Om Traders · PS-0002)
+      2. N3 TMT 12mm — 2 mt (Hira Metals · PS-0002)
+      3. N4 River sand — 3 truck (Om Traders · PS-0002)
+      
+      Chandramohan will confirm what arrives. I'll compare it with the shop bills.
+
+  ⇢ Father's Full Name  📄 DSP-0001.pdf  — DSP-0001 delivery slip → Nicobar via MV Campbell Bay
+
+  ⇢ Krishna
+      🚚 *Delivery slip DSP-0001 → Nicobar*
+      _via MV Campbell Bay · sent by Abbas_
+      
+      1. N2 Cement OPC 53 grade — 50 bag (Om Traders · PS-0002)
+      2. N3 TMT 12mm — 2 mt (Hira Metals · PS-0002)
+      3. N4 River sand — 3 truck (Om Traders · PS-0002)
+      
+      Chandramohan will confirm what arrives. I'll compare it with the shop bills.
+
+  ⇢ Krishna  📄 DSP-0001.pdf  — DSP-0001 delivery slip → Nicobar via MV Campbell Bay
+
+  ⇢ Abbas  📄 DSP-0001.pdf  — DSP-0001 delivery slip → Nicobar via MV Campbell Bay
+
+  ⇢ Tambi Uncle
+      🚚 *Delivery slip DSP-0002 → Kamorta*
+      _via Anand bus_
+      
+      1. K1 Binding wire — 25 kg (Hira Metals · PS-0002)
+      
+      When it reaches site, tap *All received*, or *Short/damaged* to tell what actually came.
+
+  ⇢ Tambi Uncle  📄 DSP-0002.pdf  — DSP-0002 delivery slip
+
+  ⇢ Tambi Uncle
+      DSP-0002: did everything arrive?
+      [1] ✅ All received
+      [2] ⚠️ Short/damaged
+
+  ⇢ Father's Full Name
+      🚚 *Delivery slip DSP-0002 → Kamorta*
+      _via Anand bus · sent by Abbas_
+      
+      1. K1 Binding wire — 25 kg (Hira Metals · PS-0002)
+      
+      Tambi Uncle will confirm what arrives. I'll compare it with the shop bills.
+
+  ⇢ Father's Full Name  📄 DSP-0002.pdf  — DSP-0002 delivery slip → Kamorta via Anand bus
+
+  ⇢ Krishna
+      🚚 *Delivery slip DSP-0002 → Kamorta*
+      _via Anand bus · sent by Abbas_
+      
+      1. K1 Binding wire — 25 kg (Hira Metals · PS-0002)
+      
+      Tambi Uncle will confirm what arrives. I'll compare it with the shop bills.
+
+  ⇢ Krishna  📄 DSP-0002.pdf  — DSP-0002 delivery slip → Kamorta via Anand bus
+
+  ⇢ Abbas  📄 DSP-0002.pdf  — DSP-0002 delivery slip → Kamorta via Anand bus
+
+  ⇢ Abbas
+      🔎 *IND-0002-2 Hira Metals — bill vs delivery* (PS-0002)
+      ✅ 2 match
+      
+      📍 *NICOBAR*
+      ✅ N3 TMT 12mm — 2 mt (Hira Metals)
+          billed 2 × ₹64,000 (BL-0003) · sent 2 (DSP-0001 MV Campbell Bay)
+          _still to come: site's confirmation_
+      
+      📍 *KAMORTA*
+      ✅ K1 Binding wire — 25 kg (Hira Metals)
+          billed 25 × ₹95 (BL-0003) · sent 25 (DSP-0002 Anand bus)
+          _still to come: site's confirmation_
+      
+      Still to come: site confirmation for 2.
+
+  ⇢ Father's Full Name
+      🔎 *IND-0002-2 Hira Metals — bill vs delivery* (PS-0002)
+      ✅ 2 match
+      
+      📍 *NICOBAR*
+      ✅ N3 TMT 12mm — 2 mt (Hira Metals)
+          billed 2 × ₹64,000 (BL-0003) · sent 2 (DSP-0001 MV Campbell Bay)
+          _still to come: site's confirmation_
+      
+      📍 *KAMORTA*
+      ✅ K1 Binding wire — 25 kg (Hira Metals)
+          billed 25 × ₹95 (BL-0003) · sent 25 (DSP-0002 Anand bus)
+          _still to come: site's confirmation_
+      
+      Still to come: site confirmation for 2.
+
+  ⇢ Krishna
+      🔎 *IND-0002-2 Hira Metals — bill vs delivery* (PS-0002)
+      ✅ 2 match
+      
+      📍 *NICOBAR*
+      ✅ N3 TMT 12mm — 2 mt (Hira Metals)
+          billed 2 × ₹64,000 (BL-0003) · sent 2 (DSP-0001 MV Campbell Bay)
+          _still to come: site's confirmation_
+      
+      📍 *KAMORTA*
+      ✅ K1 Binding wire — 25 kg (Hira Metals)
+          billed 25 × ₹95 (BL-0003) · sent 25 (DSP-0002 Anand bus)
+          _still to come: site's confirmation_
+      
+      Still to come: site confirmation for 2.
+
+  ⇢ Sidhu
+      🚚 *Delivery slip DSP-0003 → Diglipur*
+      _via MV Swaraj Dweep_
+      
+      1. D1 Cement OPC 53 grade — 30 bag (Om Traders · PS-0002)
+      
+      When it reaches site, tap *All received*, or *Short/damaged* to tell what actually came.
+
+  ⇢ Sidhu  📄 DSP-0003.pdf  — DSP-0003 delivery slip
+
+  ⇢ Sidhu
+      DSP-0003: did everything arrive?
+      [1] ✅ All received
+      [2] ⚠️ Short/damaged
+
+  ⇢ Ami
+      🚚 *Delivery slip DSP-0003 → Diglipur*
+      _via MV Swaraj Dweep_
+      
+      1. D1 Cement OPC 53 grade — 30 bag (Om Traders · PS-0002)
+      
+      When it reaches site, tap *All received*, or *Short/damaged* to tell what actually came.
+
+  ⇢ Ami  📄 DSP-0003.pdf  — DSP-0003 delivery slip
+
+  ⇢ Ami
+      DSP-0003: did everything arrive?
+      [1] ✅ All received
+      [2] ⚠️ Short/damaged
+
+  ⇢ Father's Full Name
+      🚚 *Delivery slip DSP-0003 → Diglipur*
+      _via MV Swaraj Dweep · sent by Abbas_
+      
+      1. D1 Cement OPC 53 grade — 30 bag (Om Traders · PS-0002)
+      
+      Sidhu, Ami will confirm what arrives. I'll compare it with the shop bills.
+
+  ⇢ Father's Full Name  📄 DSP-0003.pdf  — DSP-0003 delivery slip → Diglipur via MV Swaraj Dweep
+
+  ⇢ Krishna
+      🚚 *Delivery slip DSP-0003 → Diglipur*
+      _via MV Swaraj Dweep · sent by Abbas_
+      
+      1. D1 Cement OPC 53 grade — 30 bag (Om Traders · PS-0002)
+      
+      Sidhu, Ami will confirm what arrives. I'll compare it with the shop bills.
+
+  ⇢ Krishna  📄 DSP-0003.pdf  — DSP-0003 delivery slip → Diglipur via MV Swaraj Dweep
+
+  ⇢ Abbas  📄 DSP-0003.pdf  — DSP-0003 delivery slip → Diglipur via MV Swaraj Dweep
+
+  ⇢ Abbas
+      🔎 *IND-0002-1 Om Traders — bill vs delivery* (PS-0002)
+      ✅ 3 match
+      
+      📍 *NICOBAR*
+      ✅ N2 Cement OPC 53 grade — 50 bag (Om Traders)
+          shop challan 50 (BL-0002) · sent 50 (DSP-0001 MV Campbell Bay)
+          _still to come: shop's bill with rates, site's confirmation_
+      ✅ N4 River sand — 3 truck (Om Traders)
+          shop challan 3 (BL-0002) · sent 3 (DSP-0001 MV Campbell Bay)
+          _still to come: shop's bill with rates, site's confirmation_
+      
+      📍 *DIGLIPUR*
+      ✅ D1 Cement OPC 53 grade — 30 bag (Om Traders)
+          shop challan 30 (BL-0002) · sent 30 (DSP-0003 MV Swaraj Dweep)
+          _still to come: shop's bill with rates, site's confirmation_
+      
+      Still to come: site confirmation for 3 · shop's bill with rates for 3.
+
+  ⇢ Father's Full Name
+      🔎 *IND-0002-1 Om Traders — bill vs delivery* (PS-0002)
+      ✅ 3 match
+      
+      📍 *NICOBAR*
+      ✅ N2 Cement OPC 53 grade — 50 bag (Om Traders)
+          shop challan 50 (BL-0002) · sent 50 (DSP-0001 MV Campbell Bay)
+          _still to come: shop's bill with rates, site's confirmation_
+      ✅ N4 River sand — 3 truck (Om Traders)
+          shop challan 3 (BL-0002) · sent 3 (DSP-0001 MV Campbell Bay)
+          _still to come: shop's bill with rates, site's confirmation_
+      
+      📍 *DIGLIPUR*
+      ✅ D1 Cement OPC 53 grade — 30 bag (Om Traders)
+          shop challan 30 (BL-0002) · sent 30 (DSP-0003 MV Swaraj Dweep)
+          _still to come: shop's bill with rates, site's confirmation_
+      
+      Still to come: site confirmation for 3 · shop's bill with rates for 3.
+
+  ⇢ Krishna
+      🔎 *IND-0002-1 Om Traders — bill vs delivery* (PS-0002)
+      ✅ 3 match
+      
+      📍 *NICOBAR*
+      ✅ N2 Cement OPC 53 grade — 50 bag (Om Traders)
+          shop challan 50 (BL-0002) · sent 50 (DSP-0001 MV Campbell Bay)
+          _still to come: shop's bill with rates, site's confirmation_
+      ✅ N4 River sand — 3 truck (Om Traders)
+          shop challan 3 (BL-0002) · sent 3 (DSP-0001 MV Campbell Bay)
+          _still to come: shop's bill with rates, site's confirmation_
+      
+      📍 *DIGLIPUR*
+      ✅ D1 Cement OPC 53 grade — 30 bag (Om Traders)
+          shop challan 30 (BL-0002) · sent 30 (DSP-0003 MV Swaraj Dweep)
+          _still to come: shop's bill with rates, site's confirmation_
+      
+      Still to come: site confirmation for 3 · shop's bill with rates for 3.
+
+  ⇢ Abbas
+      🚚 *Delivery slips sent*
+      • *DSP-0001* → Nicobar via MV Campbell Bay: N2 Cement OPC 53 grade, N3 TMT 12mm, N4 River sand
+      • *DSP-0002* → Kamorta via Anand bus: K1 Binding wire
+      • *DSP-0003* → Diglipur via MV Swaraj Dweep: D1 Cement OPC 53 grade
+      
+      The site confirms what arrives; Dad and accounts have the delivery slips.
+
+Chandramohan ▶ [taps ⚠️ Short/damaged]
+
+  ⇢ Chandramohan
+      Tell me what actually came for DSP-0001:
+      1. Cement OPC 53 grade — 50 bag
+      2. TMT 12mm — 2 mt
+      3. River sand — 3 truck
+      
+      Reply like *1-45, 3-0* (line – qty received), or in words: "cement 45 bag aaya, sand nahi aaya".
+      _Lines you don't mention are counted as fully received._
+
+Chandramohan ▶ 3-2
+
+  ⇢ Abbas
+      ⚠️ *Short delivery at Nicobar* — DSP-0001 (sent via MV Campbell Bay)
+      • River sand: got 2 of 3 truck (PS-0002)
+      Reported by Chandramohan.
+
+  ⇢ Father's Full Name
+      ⚠️ *Short delivery at Nicobar* — DSP-0001 (sent via MV Campbell Bay)
+      • River sand: got 2 of 3 truck (PS-0002)
+      Reported by Chandramohan.
+
+  ⇢ Krishna
+      ⚠️ *Short delivery at Nicobar* — DSP-0001 (sent via MV Campbell Bay)
+      • River sand: got 2 of 3 truck (PS-0002)
+      Reported by Chandramohan.
+
+  ⇢ Chandramohan
+      Recorded. Shortage reported to logistics, the approver and accounts.
+      • River sand: got 2 of 3 truck (PS-0002)
+
+Tambi Uncle ▶ [taps ✅ All received]
+
+  ⇢ Abbas
+      ✅ Kamorta confirmed delivery of DSP-0002 (Tambi Uncle).
+
+  ⇢ Tambi Uncle
+      ✅ Recorded. Stock for Kamorta updated.
+
+  ⇢ Abbas
+      🔎 *IND-0002-2 Hira Metals — bill vs delivery* (PS-0002)
+      ✅ 2 match
+      
+      📍 *NICOBAR*
+      ✅ N3 TMT 12mm — 2 mt (Hira Metals)
+          billed 2 × ₹64,000 (BL-0003) · sent 2 (DSP-0001 MV Campbell Bay) · received 2
+      
+      📍 *KAMORTA*
+      ✅ K1 Binding wire — 25 kg (Hira Metals)
+          billed 25 × ₹95 (BL-0003) · sent 25 (DSP-0002 Anand bus) · received 25
+      
+      ✔ Everything approved was billed, sent and received.
+
+  ⇢ Father's Full Name
+      🔎 *IND-0002-2 Hira Metals — bill vs delivery* (PS-0002)
+      ✅ 2 match
+      
+      📍 *NICOBAR*
+      ✅ N3 TMT 12mm — 2 mt (Hira Metals)
+          billed 2 × ₹64,000 (BL-0003) · sent 2 (DSP-0001 MV Campbell Bay) · received 2
+      
+      📍 *KAMORTA*
+      ✅ K1 Binding wire — 25 kg (Hira Metals)
+          billed 25 × ₹95 (BL-0003) · sent 25 (DSP-0002 Anand bus) · received 25
+      
+      ✔ Everything approved was billed, sent and received.
+
+  ⇢ Krishna
+      🔎 *IND-0002-2 Hira Metals — bill vs delivery* (PS-0002)
+      ✅ 2 match
+      
+      📍 *NICOBAR*
+      ✅ N3 TMT 12mm — 2 mt (Hira Metals)
+          billed 2 × ₹64,000 (BL-0003) · sent 2 (DSP-0001 MV Campbell Bay) · received 2
+      
+      📍 *KAMORTA*
+      ✅ K1 Binding wire — 25 kg (Hira Metals)
+          billed 25 × ₹95 (BL-0003) · sent 25 (DSP-0002 Anand bus) · received 25
+      
+      ✔ Everything approved was billed, sent and received.
+
+Sidhu ▶ [taps ✅ All received]
+
+  ⇢ Abbas
+      ✅ Diglipur confirmed delivery of DSP-0003 (Sidhu).
+
+  ⇢ Sidhu
+      ✅ Recorded. Stock for Diglipur updated.
+
+  ⇢ Abbas
+      🔎 *IND-0002-1 Om Traders — bill vs delivery* (PS-0002)
+      ✅ 2 match · ⚠️ 1 to check
+      
+      📍 *NICOBAR*
+      ✅ N2 Cement OPC 53 grade — 50 bag (Om Traders)
+          shop challan 50 (BL-0002) · sent 50 (DSP-0001 MV Campbell Bay) · received 50
+          _still to come: shop's bill with rates_
+      ⚠️ N4 River sand — 3 truck (Om Traders)
+          shop challan 3 (BL-0002) · sent 3 (DSP-0001 MV Campbell Bay) · received 2
+          ⚠️ Site received 2 of 3 truck
+          _still to come: shop's bill with rates_
+      
+      📍 *DIGLIPUR*
+      ✅ D1 Cement OPC 53 grade — 30 bag (Om Traders)
+          shop challan 30 (BL-0002) · sent 30 (DSP-0003 MV Swaraj Dweep) · received 30
+          _still to come: shop's bill with rates_
+      
+      Ask logistics about the ⚠️ lines before paying the shop.
+
+  ⇢ Father's Full Name
+      🔎 *IND-0002-1 Om Traders — bill vs delivery* (PS-0002)
+      ✅ 2 match · ⚠️ 1 to check
+      
+      📍 *NICOBAR*
+      ✅ N2 Cement OPC 53 grade — 50 bag (Om Traders)
+          shop challan 50 (BL-0002) · sent 50 (DSP-0001 MV Campbell Bay) · received 50
+          _still to come: shop's bill with rates_
+      ⚠️ N4 River sand — 3 truck (Om Traders)
+          shop challan 3 (BL-0002) · sent 3 (DSP-0001 MV Campbell Bay) · received 2
+          ⚠️ Site received 2 of 3 truck
+          _still to come: shop's bill with rates_
+      
+      📍 *DIGLIPUR*
+      ✅ D1 Cement OPC 53 grade — 30 bag (Om Traders)
+          shop challan 30 (BL-0002) · sent 30 (DSP-0003 MV Swaraj Dweep) · received 30
+          _still to come: shop's bill with rates_
+      
+      Ask logistics about the ⚠️ lines before paying the shop.
+
+  ⇢ Krishna
+      🔎 *IND-0002-1 Om Traders — bill vs delivery* (PS-0002)
+      ✅ 2 match · ⚠️ 1 to check
+      
+      📍 *NICOBAR*
+      ✅ N2 Cement OPC 53 grade — 50 bag (Om Traders)
+          shop challan 50 (BL-0002) · sent 50 (DSP-0001 MV Campbell Bay) · received 50
+          _still to come: shop's bill with rates_
+      ⚠️ N4 River sand — 3 truck (Om Traders)
+          shop challan 3 (BL-0002) · sent 3 (DSP-0001 MV Campbell Bay) · received 2
+          ⚠️ Site received 2 of 3 truck
+          _still to come: shop's bill with rates_
+      
+      📍 *DIGLIPUR*
+      ✅ D1 Cement OPC 53 grade — 30 bag (Om Traders)
+          shop challan 30 (BL-0002) · sent 30 (DSP-0003 MV Swaraj Dweep) · received 30
+          _still to come: shop's bill with rates_
+      
+      Ask logistics about the ⚠️ lines before paying the shop.
+
+(End of the month: Om Traders' bill with rates comes for the same indent)
+
+Krishna ▶ Bill 5120
+Cement OPC 53 grade 50 bag 420
+River sand 3 truck 9500
+Cement OPC 53 grade 30 bag 420
+
+  ⇢ Krishna
+      🧾 *Bill BL-0004* — Om Traders (no. 5120)
+      Against indent *IND-0002-1* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
       
       1. Cement OPC 53 grade — 50 bag × ₹420 = *₹21,000*
           ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
@@ -548,9 +1046,31 @@ Abbas ▶ [taps ✅ Record bill]
       Lines ₹62,100 · *Total ₹62,100*
 
   ⇢ Krishna
-      🧾 *Bill BL-0002* — Om Traders (bill no 5120)
-      Against challan *PS-0002-1* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
-      _Recorded by Abbas_
+      Is this bill read correctly? If not, send a clearer photo.
+      [1] ✅ Record bill
+      [2] 🗑 Discard
+
+Krishna ▶ [taps ✅ Record bill]
+
+  ⇢ Abbas
+      🧾 *Bill BL-0004* — Om Traders (no. 5120)
+      Against indent *IND-0002-1* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
+      _Recorded by Krishna_
+      
+      1. Cement OPC 53 grade — 50 bag × ₹420 = *₹21,000*
+          ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
+      2. River sand — 3 truck × ₹9,500 = *₹28,500* ✅
+      3. Cement OPC 53 grade — 30 bag × ₹420 = *₹12,600*
+          ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
+      
+      Lines ₹62,100 · *Total ₹62,100*
+      
+      When it's loaded, send the delivery slip: *dispatch N2 N4 D1 <ship or bus>*, e.g. _dispatch N1 N2 MV Campbell Bay_.
+
+  ⇢ Father's Full Name
+      🧾 *Bill BL-0004* — Om Traders (no. 5120)
+      Against indent *IND-0002-1* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
+      _Recorded by Krishna_
       
       1. Cement OPC 53 grade — 50 bag × ₹420 = *₹21,000*
           ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
@@ -560,118 +1080,59 @@ Abbas ▶ [taps ✅ Record bill]
       
       Lines ₹62,100 · *Total ₹62,100*
 
-  ⇢ Abbas
-      ✅ *BL-0002* recorded and sent to Father's Full Name, Krishna.
-      
-      When loaded, send *dispatch PS-0002 <site> <vessel/vehicle>*.
-
-Abbas ▶ dispatch PS-0002 Nicobar MV Campbell Bay
-
-  ⇢ Chandramohan
-      🚚 *DSP-0001 → Nicobar*
-      _via MV Campbell Bay_
-      
-      1. Cement OPC 53 grade — 50 bag (PS-0002)
-      2. River sand — 3 truck (PS-0002)
-      3. TMT 12mm — 2 mt (PS-0002)
-      
-      When it reaches site, tap *All received*, or *Short/damaged* to tell what actually came.
-
-  ⇢ Chandramohan
-      DSP-0001: did everything arrive?
-      [1] ✅ All received
-      [2] ⚠️ Short/damaged
+  ⇢ Krishna
+      ✅ *BL-0004* (shop bill) recorded and sent to Abbas, Father's Full Name.
 
   ⇢ Abbas
-      🚚 PS-0002 dispatched: DSP-0001 → Nicobar. The site will confirm delivery.
-
-Abbas ▶ dispatch PS-0002 Kamorta MV Swaraj Dweep
-
-  ⇢ Tambi Uncle
-      🚚 *DSP-0002 → Kamorta*
-      _via MV Swaraj Dweep_
+      🔎 *IND-0002-1 Om Traders — bill vs delivery* (PS-0002)
+      ✅ 2 match · ⚠️ 1 to check
       
-      1. Binding wire — 25 kg (PS-0002)
+      📍 *NICOBAR*
+      ✅ N2 Cement OPC 53 grade — 50 bag (Om Traders)
+          billed 50 × ₹420 (challan BL-0002, bill BL-0004) · sent 50 (DSP-0001 MV Campbell Bay) · received 50
+      ⚠️ N4 River sand — 3 truck (Om Traders)
+          billed 3 × ₹9,500 (challan BL-0002, bill BL-0004) · sent 3 (DSP-0001 MV Campbell Bay) · received 2
+          ⚠️ Site received 2 of 3 truck
       
-      When it reaches site, tap *All received*, or *Short/damaged* to tell what actually came.
-
-  ⇢ Tambi Uncle
-      DSP-0002: did everything arrive?
-      [1] ✅ All received
-      [2] ⚠️ Short/damaged
-
-  ⇢ Abbas
-      🚚 PS-0002 dispatched: DSP-0002 → Kamorta. The site will confirm delivery.
-
-(Abbas forwards his usual dispatch post from the group)
-
-Abbas ▶ ↪ forwarded from group: Diglipur Sector - Cement loaded in Anand Bus AN01F3868 departed today at 10.00 AM. Bus will be parked near BD BAR. Transportation not paid.
-
-  ⇢ Siddhu
-      🚚 *DSP-0003 → Diglipur*
-      _via Anand Bus AN01F3868 · Bus will be parked near BD BAR. Transportation not paid_
+      📍 *DIGLIPUR*
+      ✅ D1 Cement OPC 53 grade — 30 bag (Om Traders)
+          billed 30 × ₹420 (challan BL-0002, bill BL-0004) · sent 30 (DSP-0003 MV Swaraj Dweep) · received 30
       
-      1. Cement OPC 53 grade — 30 bag (PS-0002)
+      Ask logistics about the ⚠️ lines before paying the shop.
+
+  ⇢ Father's Full Name
+      🔎 *IND-0002-1 Om Traders — bill vs delivery* (PS-0002)
+      ✅ 2 match · ⚠️ 1 to check
       
-      When it reaches site, tap *All received*, or *Short/damaged* to tell what actually came.
-
-  ⇢ Siddhu
-      DSP-0003: did everything arrive?
-      [1] ✅ All received
-      [2] ⚠️ Short/damaged
-
-  ⇢ Ami
-      🚚 *DSP-0003 → Diglipur*
-      _via Anand Bus AN01F3868 · Bus will be parked near BD BAR. Transportation not paid_
+      📍 *NICOBAR*
+      ✅ N2 Cement OPC 53 grade — 50 bag (Om Traders)
+          billed 50 × ₹420 (challan BL-0002, bill BL-0004) · sent 50 (DSP-0001 MV Campbell Bay) · received 50
+      ⚠️ N4 River sand — 3 truck (Om Traders)
+          billed 3 × ₹9,500 (challan BL-0002, bill BL-0004) · sent 3 (DSP-0001 MV Campbell Bay) · received 2
+          ⚠️ Site received 2 of 3 truck
       
-      1. Cement OPC 53 grade — 30 bag (PS-0002)
+      📍 *DIGLIPUR*
+      ✅ D1 Cement OPC 53 grade — 30 bag (Om Traders)
+          billed 30 × ₹420 (challan BL-0002, bill BL-0004) · sent 30 (DSP-0003 MV Swaraj Dweep) · received 30
       
-      When it reaches site, tap *All received*, or *Short/damaged* to tell what actually came.
+      Ask logistics about the ⚠️ lines before paying the shop.
 
-  ⇢ Ami
-      DSP-0003: did everything arrive?
-      [1] ✅ All received
-      [2] ⚠️ Short/damaged
-
-  ⇢ Abbas
-      🚚 Logged *DSP-0003* → Diglipur: 1 item(s) via Anand Bus AN01F3868.
-      1 matched to approved slips (PS-0002).
-      Siddhu, Ami will confirm what arrives.
-
-Chandramohan ▶ [taps ⚠️ Short/damaged]
-
-  ⇢ Chandramohan
-      Tell me what actually came for DSP-0001:
-      1. Cement OPC 53 grade — 50 bag
-      2. River sand — 3 truck
-      3. TMT 12mm — 2 mt
+  ⇢ Krishna
+      🔎 *IND-0002-1 Om Traders — bill vs delivery* (PS-0002)
+      ✅ 2 match · ⚠️ 1 to check
       
-      Reply like *1-45, 3-0* (line – qty received), or in words: "cement 45 bag aaya, sand nahi aaya".
-      _Lines you don't mention are counted as fully received._
-
-Chandramohan ▶ 3-2
-
-  ⇢ Abbas
-      ✅ Nicobar confirmed delivery of DSP-0001 (Chandramohan).
-
-  ⇢ Chandramohan
-      ✅ Recorded. Stock for Nicobar updated.
-
-Tambi Uncle ▶ [taps ✅ All received]
-
-  ⇢ Abbas
-      ✅ Kamorta confirmed delivery of DSP-0002 (Tambi Uncle).
-
-  ⇢ Tambi Uncle
-      ✅ Recorded. Stock for Kamorta updated.
-
-Siddhu ▶ [taps ✅ All received]
-
-  ⇢ Abbas
-      ✅ Diglipur confirmed delivery of DSP-0003 (Siddhu).
-
-  ⇢ Siddhu
-      ✅ Recorded. Stock for Diglipur updated.
+      📍 *NICOBAR*
+      ✅ N2 Cement OPC 53 grade — 50 bag (Om Traders)
+          billed 50 × ₹420 (challan BL-0002, bill BL-0004) · sent 50 (DSP-0001 MV Campbell Bay) · received 50
+      ⚠️ N4 River sand — 3 truck (Om Traders)
+          billed 3 × ₹9,500 (challan BL-0002, bill BL-0004) · sent 3 (DSP-0001 MV Campbell Bay) · received 2
+          ⚠️ Site received 2 of 3 truck
+      
+      📍 *DIGLIPUR*
+      ✅ D1 Cement OPC 53 grade — 30 bag (Om Traders)
+          billed 30 × ₹420 (challan BL-0002, bill BL-0004) · sent 30 (DSP-0003 MV Swaraj Dweep) · received 30
+      
+      Ask logistics about the ⚠️ lines before paying the shop.
 
 Chandramohan ▶ used 10 bag cement
 
@@ -684,18 +1145,18 @@ Chandramohan ▶ stock
   ⇢ Chandramohan
       📦 *Stock – Nicobar*
       Cement OPC 53 grade — 40 bag
-      River sand — 3 truck
+      River sand — 2 truck
       TMT 12mm — 2 mt
 
 Father's Full Name ▶ report
 
   ⇢ Father's Full Name
       📊 *October 2026 so far*
-      Approved: *₹77,900* across 2 list(s) _(billed where bills are in, else estimated)_
-      By site: Nicobar ₹65,300 · Diglipur ₹12,600 · Kamorta ₹0
-      Top vendors: Om Traders ₹77,900 · Hira Metals ₹0
-      On credit (shop bills recorded): Om Traders ₹0 (2)
-      Challans not billed yet: 1 (PS-0002-2)
-      Rejected: ₹0 (1 line)
+      Approved: *₹2.08 L* across 2 list(s) _(billed where bills are in, else estimated)_
+      By site: Nicobar ₹1.93 L · Diglipur ₹12,600 · Kamorta ₹2,375
+      Top vendors: Hira Metals ₹1.30 L · Om Traders ₹77,900 · Sagar Hardware ₹0
+      On credit (shop bills recorded): Hira Metals ₹1.30 L (1) · Om Traders ₹77,900 (2)
+      Indents not billed yet: 1 (IND-0002-3)
       Waiting for approval: 0
-      Approved but not yet delivered: 1 line(s)
+      Approved but not yet delivered: 2 line(s)
+      ⚠️ Short deliveries this month: 1

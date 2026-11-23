@@ -10,7 +10,9 @@ Fill in a copy of `config/roster.example.yaml` (save it as `config/roster.yaml`)
 - Your father's full name, initials and title (printed as the signature)
 - Name and WhatsApp number of every engineer and supervisor, and their site
 - Abbas's number, your father's number, and your own (as observer)
-- Head-office accounts staff with `role: accounts`: they get approved lists and every shop bill, checked against the challan
+- Head-office accounts staff with `role: accounts`: they print the indents, upload shop bills and challans (checked against the indent), and get the delivery slips and the bill-vs-delivery check
+- Anyone who should see every message live (useful while you test): add `watch: true` to their entry
+- An engineer who looks after more than one site: `sites: [NIC, KAM]` instead of `site:`
 - Vendors you already buy from, with the spellings people use ("Om", "Ome")
 - How people write each site in the group. If "N/C" means Nancowry/Kamorta, add `n/c` to Kamorta's aliases
 

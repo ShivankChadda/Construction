@@ -1,4 +1,4 @@
-"""Plan without prices -> approval -> one challan per shop -> shop bill checked against the challan."""
+"""Plan without prices -> approval -> one indent per shop -> shop bill checked against the indent."""
 
 import json
 from pathlib import Path
@@ -80,24 +80,24 @@ def test_withdraw_puts_noted_items_back(chat):
     assert chat.db.one("SELECT status FROM requisitions")["status"] == "SUBMITTED"
 
 
-def test_approval_makes_one_signed_challan_per_shop_without_prices(chat):
+def test_approval_makes_one_signed_indent_per_shop_without_prices(chat):
     chat.requisition("chandra", "cement 50 bags\nsand 3 truck\nbricks 2000 nos")
     _plan(chat, "N1 Om Traders\nN2 Hira Metals\nN3 Om Traders")
     chat.say("boss", "yes")
     slip = store.slip_by_number(chat.db, 1)
     challans = store.challans_for_slip(chat.db, slip.id)
     assert [(c.challan_no, c.vendor, [l.name for l in c.lines]) for c in challans] == [
-        ("PS-0001-1", "Om Traders", ["Cement", "Bricks"]), ("PS-0001-2", "Hira Metals", ["Sand"])]
+        ("IND-0001-1", "Om Traders", ["Cement", "Bricks"]), ("IND-0001-2", "Hira Metals", ["Sand"])]
     for c in challans:
         assert chat.bot.signer.verify(canonical(chat.bot.challan_payload(c)), c.signature)
         text = _pdf_text(c.pdf_path)
-        assert "PURCHASE CHALLAN" in text and c.vendor in text and c.verify_code in text
+        assert "PURCHASE INDENT" in text and c.vendor in text and c.verify_code in text
         assert "Rs." not in text  # the shop bills at its own rate
         assert c.valid_until.startswith("2026-10-25")
     msg = chat.texts("abbas")
-    assert "PS-0001-1* Om Traders — 2 items" in msg and "photo of the shop's bill" in msg
+    assert "IND-0001-1* Om Traders — 2 items" in msg and "photo of the shop's bill or challan" in msg
     docs = [s.body for s in chat.wa.to(PHONES["abbas"]) if s.kind == "document"]
-    assert docs[-2:] == ["PS-0001-1 · Om Traders — show this at the shop", "PS-0001-2 · Hira Metals — show this at the shop"]
+    assert docs[-2:] == ["IND-0001-1 · Om Traders — indent for the shop", "IND-0001-2 · Hira Metals — indent for the shop"]
     assert any(s.kind == "document" for s in chat.wa.to(PHONES["krishna"]))  # accounts get the approved list
 
 
@@ -147,18 +147,18 @@ def test_bill_photo_is_checked_against_the_challan_and_recorded(make_chat):
         ParsedBillLine("River sand", "sand", 3, "truck", 9000, 27000, sand.id)], 0, 47500)
     chat.photo("abbas", caption="bill")
     shown = chat.texts("abbas")
-    assert "Bill BL-0001* — Om Traders (bill no 4521, 19 Oct 2026)" in shown
-    assert "Against challan *PS-0001-1*" in shown and "✔ Matches the approved challan." in shown
-    assert reader.seen[0]["challan_no"] == "PS-0001-1"
+    assert "Bill BL-0001* — Om Traders (no. 4521, 19 Oct 2026)" in shown
+    assert "Against indent *IND-0001-1*" in shown and "✔ Matches the approved indent." in shown
+    assert reader.seen[0]["challan_no"] == "IND-0001-1"
 
     chat.tap("abbas", "✅ Record bill")
-    assert store.challan_by_number(chat.db, "PS-0001-1").status == "BILLED"
+    assert store.challan_by_number(chat.db, "IND-0001-1").status == "BILLED"
     for who in ("boss", "krishna"):
         sent = chat.wa.to(PHONES[who])
         assert any("Bill BL-0001" in s.body and "Recorded by Abbas" in s.body for s in sent)
         assert sent[-1].kind == "document" and sent[-1].body == "BL-0001 · Om Traders bill"
     assert not any("Bill BL-0001" in s.body for s in chat.wa.to(PHONES["shivank"]))  # observers don't get bills
-    assert "When loaded, send *dispatch PS-0001" in chat.last("abbas").body
+    assert "send the delivery slip: *dispatch N1 N2 <ship or bus>*" in chat.last("abbas").body
     rates = {r["name"]: (r["rate"], r["vendor"], r["rate_date"]) for r in chat.db.q("SELECT * FROM rate_history")}
     assert rates == {"Cement": (410, "Om Traders", "2026-10-19"), "Sand": (9000, "Om Traders", "2026-10-19")}
 
@@ -182,13 +182,13 @@ def test_bill_flags_unapproved_items_extra_quantity_and_price_rise(make_chat):
     shown = chat.texts("abbas")
     assert "Billed 60 bag; approved 50 bag" in shown
     assert "Rate ₹450 is 12% above last ₹400 (Om Traders, 01 Sep 2026)" in shown
-    assert "Not on challan PS-0001-1 — was not approved" in shown
-    assert "Bill is from \"Hira Metals\" but PS-0001-1 is for Om Traders" in shown
+    assert "Not on indent IND-0001-1 — was not approved" in shown
+    assert "Bill is from \"Hira Metals\" but IND-0001-1 is for Om Traders" in shown
     assert "Bill total ₹31,000 doesn't match the lines (₹30,000)" in shown
     assert "Not on this bill: Sand 3 truck" in shown
     chat.tap("abbas", "✅ Record bill")
-    assert store.challan_by_number(chat.db, "PS-0001-1").status == "PART_BILLED"
-    assert "Still open on PS-0001-1: Sand 3 truck" in chat.last("abbas").body
+    assert store.challan_by_number(chat.db, "IND-0001-1").status == "PART_BILLED"
+    assert "Not billed yet on IND-0001-1: Sand 3 truck" in chat.last("abbas").body
 
 
 def test_untagged_photo_asks_bill_or_requirement(make_chat):
@@ -218,9 +218,9 @@ def test_typed_bill_without_claude(chat):
     _plan(chat, "N1 Om Traders")
     chat.say("boss", "yes")
     chat.say("abbas", "Bill 4521\nCement 50 bag 410")
-    assert "Against challan *PS-0001-1*" in chat.texts("abbas")
+    assert "Against indent *IND-0001-1*" in chat.texts("abbas")
     chat.tap("abbas", "✅ Record bill")
-    assert store.challan_by_number(chat.db, "PS-0001-1").status == "BILLED"
+    assert store.challan_by_number(chat.db, "IND-0001-1").status == "BILLED"
 
 
 def test_challan_verify_page_shows_billed_and_rejects_tampering(make_chat):

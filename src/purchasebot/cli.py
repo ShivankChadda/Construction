@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("tick", help="run reminders / digest / backup / sync once")
     sim = sub.add_parser("simulate", help="chat with the bot in the terminal (no WhatsApp needed)")
     sim.add_argument("--db", default="data/simulator.db")
+    sim.add_argument("--roster", default="", help="e.g. config/roster.trial.yaml to rehearse the five-person trial")
     d = sub.add_parser("demo", help="run a scripted end-to-end scenario and write sample PDFs")
     d.add_argument("--out", default="data/demo")
     args = ap.parse_args(argv)
@@ -71,7 +72,7 @@ def main(argv: list[str] | None = None) -> None:
 
         build_bot(get_settings()).tick()
     elif args.cmd == "simulate":
-        simulate(args.db)
+        simulate(args.db, args.roster)
     elif args.cmd == "demo":
         demo(Path(args.out))
 
@@ -212,7 +213,7 @@ class ScriptedSpeech:
 class Harness:
     """Drive a Bot with fake WhatsApp, printing the conversation."""
 
-    def __init__(self, db_path: str, out_dir: Path | None = None, echo=print):
+    def __init__(self, db_path: str, out_dir: Path | None = None, echo=print, roster_path: str = ""):
         from .bootstrap import build_bot, resolve_roster_path
         from .db import DB
         from .llm import ClaudeParser, RuleParser
@@ -228,7 +229,7 @@ class Harness:
         self.echo = echo
         self.wa = FakeWhatsApp()
         self.wa.listeners.append(self._print)
-        self.roster = load_roster(resolve_roster_path(settings))
+        self.roster = load_roster(roster_path or resolve_roster_path(settings))
         parser = ClaudeParser(settings.claude_model, settings.claude_effort) if settings.anthropic_api_key else RuleParser()
         self.bot = build_bot(settings, wa=self.wa, parser=parser, speech=ScriptedSpeech(), roster=self.roster,
                              db=DB(db_path), use_google=False)
@@ -286,14 +287,15 @@ class Harness:
         self.bot.handle(Incoming(wamid=self._wamid(), phone=p.phone, kind="button", button_id=bid, text=title))
 
 
-def simulate(db_path: str) -> None:
-    h = Harness(db_path)
+def simulate(db_path: str, roster_path: str = "") -> None:
+    h = Harness(db_path, roster_path=roster_path)
     print("Purchase bot simulator. Commands:\n"
           "  @name message        send a WhatsApp message as that person (e.g. @chandra cement 50 bags)\n"
           "  @name ^ message      same, but as a reply to the last message they got\n"
           "  @name #2             tap button 2 on the last button message they got\n"
           "  @name !voice text    send a voice note whose transcript is 'text'\n"
           "  @name fwd: text      forward a message from the group (e.g. @abbas fwd: Diglipur site requirements ...)\n"
+          "  use \\n for a new line, e.g. @krishna Bill 4521\\nCement 50 bag 410\n"
           "  /who  /tick  /quit")
     for p in h.roster.people:
         print(f"    {p.role:9} {p.name}")
@@ -324,11 +326,11 @@ def simulate(db_path: str) -> None:
             elif rest.startswith("!voice "):
                 h.voice(name, rest[7:])
             elif rest.startswith("^"):
-                h.say(name, rest[1:].strip(), quote_last=True)
+                h.say(name, rest[1:].strip().replace("\\n", "\n"), quote_last=True)
             elif rest.lower().startswith("fwd:"):
                 h.say(name, rest[4:].strip().replace("\\n", "\n"), forwarded=True)
             else:
-                h.say(name, rest)
+                h.say(name, rest.replace("\\n", "\n"))
         except (SystemExit, AssertionError, IndexError) as e:
             print(f"  ! {e}")
 
@@ -357,31 +359,34 @@ def demo(out: Path) -> None:
     eng_d = h.roster.engineers_for("DIG")[0].name
     abbas = h.roster.by_role("logistics")[0].name
     boss = h.roster.by_role("approver")[0].name
+    accounts = (h.roster.by_role("accounts") or h.roster.by_role("logistics"))[0].name
     t0 = datetime(2026, 10, 10, 10, 0, tzinfo=clock.tz())
 
     echo("=== 10 Oct: an earlier purchase and its shop bill, so the bot has a last rate ===")
     clock.freeze(t0)
-    h.say(eng_n, "Cement OPC 53 grade 40 bags")
-    h.tap(eng_n, 1)
+    h.say(abbas, "Nicobar requirement\nCement OPC 53 grade 40 bags", forwarded=True)
     h.say(abbas, "N1 Om Traders")
     h.tap(abbas, 1)
     h.say(boss, "yes")
-    h.say(abbas, "Bill 4410\nCement OPC 53 grade 40 bag 395")
-    h.tap(abbas, 1)
+    h.say(accounts, "Bill 4410\nCement OPC 53 grade 40 bag 395")
+    h.tap(accounts, 1)
 
-    echo("\n\n=== 18 Oct: three sites send requirements ===")
-    clock.freeze(t0 + timedelta(days=8))
-    h.say(eng_n, "Cement OPC 53 grade 50 bags\nTMT 12mm 2 mt\nRiver sand 3 truck")
-    h.tap(eng_n, 1)
-    h.say(eng_k, "binding wire 25 kg\nshuttering ply 20 sheet")
-    h.tap(eng_k, 1)
-    echo("\n(Diglipur posts in the 'Kailash Material' group as usual; Abbas forwards it to the bot)")
-    h.say(abbas, "Diglipur site requirements --\n1). Cement OPC 53 grade 30 bag\n2). Gitti 20mm 4 brass\n3). Welding goggles 10 nos",
-          forwarded=True)
+    echo("\n\n=== 18 Oct: the sites post in the 'Kailash Material' group; Abbas forwards each post as it comes ===")
+    clock.freeze(t0 + timedelta(days=8, hours=-1))
+    h.say(abbas, "Nicobar site requirements --\nCement OPC 53 grade 50 bags\nTMT 12mm 2 mt", forwarded=True)
+    clock.freeze(t0 + timedelta(days=8, hours=-0.5))
+    h.say(abbas, "Kamorta requirement\nbinding wire 25 kg\nshuttering ply 20 sheet", forwarded=True)
+    clock.freeze(t0 + timedelta(days=8, minutes=-25))
+    h.say(abbas, "Diglipur site requirements --\n1). Cement OPC 53 grade 30 bag\n2). Gitti 20mm 4 brass\n"
+                 "3). Welding goggles 10 nos", forwarded=True)
+    clock.freeze(t0 + timedelta(days=8, hours=1))
+    h.say(abbas, "Nicobar requirement\nRiver sand 3 truck", forwarded=True)
+
+    echo("\n(Four messages so far. Abbas types 'update': one requisition slip per site)")
+    h.say(abbas, "update")
 
     clock.freeze(t0 + timedelta(days=8, hours=2))
-    h.say(abbas, "list")
-    echo("\n(Abbas says which shop for each item - usually a voice note - with no prices)")
+    echo("\n(Abbas says which shop for each item — usually a voice note — with no prices)")
     h.say(abbas, "N2 N4 Om Traders\nN3 Hira Metals\nK1 Hira Metals\nK2 Sagar Hardware\nD1 Om Traders\n"
                  "D2 nahi mila, next week\nD3 already sent MV Swaraj Dweep")
     h.tap(abbas, 1)
@@ -389,25 +394,33 @@ def demo(out: Path) -> None:
     clock.freeze(t0 + timedelta(days=8, hours=3))
     h.say(boss, "Sagar Hardware kaun hai? pehle kabhi nahi liya", quote_last=True)
     h.say(abbas, "Om aur Hira ke paas shuttering ply nahi tha", quote_last=True)
-    h.say(boss, "5 nahi", quote_last=True)
+    echo("\n(Dad approves, with a note for Abbas and the shops)")
+    h.say(boss, "haan, cement ka rate check karna", quote_last=True)
     h.tap(boss, 1)
 
+    echo("\n(Krishna prints the indents and hands them to Abbas)")
+    h.tap(accounts, 1)
+
     clock.freeze(t0 + timedelta(days=8, hours=6))
-    echo("\n(Abbas buys at Om Traders against its challan and sends the bill)")
-    h.say(abbas, "Bill 5120\nCement OPC 53 grade 50 bag 420\nRiver sand 3 truck 9500\nCement OPC 53 grade 30 bag 420")
-    h.tap(abbas, 1)
+    echo("\n(Om Traders gives a delivery challan, Hira Metals a bill. Abbas hands both to Krishna, who uploads them)")
+    h.say(accounts, "Challan 77\nCement OPC 53 grade 50 bag\nRiver sand 3 truck\nCement OPC 53 grade 30 bag")
+    h.tap(accounts, 1)
+    h.say(accounts, "Bill 9001\nTMT 12mm 2 mt 64000\nBinding wire 25 kg 95")
+    h.tap(accounts, 1)
 
     clock.freeze(t0 + timedelta(days=9))
-    h.say(abbas, "dispatch PS-0002 Nicobar MV Campbell Bay")
-    h.say(abbas, "dispatch PS-0002 Kamorta MV Swaraj Dweep")
-    echo("\n(Abbas forwards his usual dispatch post from the group)")
-    h.say(abbas, "Diglipur Sector - Cement loaded in Anand Bus AN01F3868 departed today at "
-                 "10.00 AM. Bus will be parked near BD BAR. Transportation not paid.", forwarded=True)
+    echo("\n(Abbas sends the delivery slip: how each item goes)")
+    h.say(abbas, "dispatch\nN2 N3 N4 MV Campbell Bay\nK1 Anand bus\nD1 MV Swaraj Dweep")
     clock.freeze(t0 + timedelta(days=11))
     h.tap(eng_n, 2)
     h.say(eng_n, "3-2")
     h.tap(eng_k, 1)
     h.tap(eng_d, 1)
+
+    clock.freeze(t0 + timedelta(days=20))
+    echo("\n(End of the month: Om Traders' bill with rates comes for the same indent)")
+    h.say(accounts, "Bill 5120\nCement OPC 53 grade 50 bag 420\nRiver sand 3 truck 9500\nCement OPC 53 grade 30 bag 420")
+    h.tap(accounts, 1)
     h.say(eng_n, "used 10 bag cement")
     h.say(eng_n, "stock")
     h.say(boss, "report")

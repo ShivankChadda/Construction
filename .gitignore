@@ -9,3 +9,5 @@ config/roster.yaml
 *.key
 google_token.json
 service_account.json
+config/*.local.yaml
+*.egg-info/

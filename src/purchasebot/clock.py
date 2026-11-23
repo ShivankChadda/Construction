@@ -41,3 +41,12 @@ def fmt(iso: str | None, with_time: bool = True) -> str:
         return "-"
     dt = parse(iso).astimezone(_tz)
     return dt.strftime("%d %b %Y, %I:%M %p") if with_time else dt.strftime("%d %b %Y")
+
+
+def short(iso: str | None) -> str:
+    """'10:05 AM' today, '17 Oct 10:05 AM' on another day."""
+    if not iso:
+        return "-"
+    dt = parse(iso).astimezone(_tz)
+    t = dt.strftime("%I:%M %p").lstrip("0")
+    return t if dt.date() == now().date() else f"{dt.strftime('%d %b')} {t}"

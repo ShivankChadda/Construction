@@ -19,8 +19,10 @@ def load_requisition(db: DB, req_id: int) -> Requisition | None:
         ReqItem(
             id=i["id"], line_no=i["line_no"], ref=i["ref"], name=i["name"], item_key=i["item_key"],
             qty=i["qty"], unit=i["unit"], spec=i["spec"], status=i["status"], note=i["note"],
+            asked_at=i["asked_at"], asked_in=i["asked_in"],
         )
-        for i in db.q("SELECT * FROM req_items WHERE requisition_id = ? ORDER BY line_no", (req_id,))
+        # by id: items merged in from another requisition keep their own line numbers and come after
+        for i in db.q("SELECT * FROM req_items WHERE requisition_id = ? ORDER BY id", (req_id,))
     ]
     return Requisition(
         id=r["id"], req_no=r["req_no"], site_code=r["site_code"], engineer_name=r["engineer_name"],
@@ -58,6 +60,7 @@ def load_slip(db: DB, slip_id: int) -> Slip | None:
         decided_by_name=s["decided_by_name"], decided_by_phone=s["decided_by_phone"],
         decision_ref=s["decision_ref"], decision_text=s["decision_text"], signature=s["signature"],
         verify_code=s["verify_code"], pdf_path=s["pdf_path"], drive_link=s["drive_link"],
+        decision_remark=s["decision_remark"] or "",
         lines=[l for l in lines if l.action == BUY], notes=[l for l in lines if l.action != BUY],
     )
 
@@ -101,12 +104,23 @@ def open_items(db: DB) -> list[dict]:
         dict(r)
         for r in db.q(
             "SELECT ri.id, ri.ref, ri.name, ri.item_key, ri.qty, ri.unit, ri.spec, ri.note, r.site_code, r.req_no, "
-            "r.engineer_name, r.urgent, r.needed_by, r.submitted_at, "
+            "r.engineer_name, r.urgent, r.needed_by, COALESCE(ri.asked_at, r.submitted_at) AS submitted_at, "
+            "COALESCE(ri.asked_in, r.req_no) AS asked_in, "
             "CASE WHEN r.entered_by_phone != r.engineer_phone AND r.source != 'group' THEN 1 ELSE 0 END AS by_logistics "
             "FROM req_items ri JOIN requisitions r ON r.id = ri.requisition_id "
             "WHERE ri.status = 'OPEN' AND r.status = 'SUBMITTED' ORDER BY r.site_code, ri.id"
         )
     ]
+
+
+def fresh_requisitions(db: DB, site_code: str) -> list[int]:
+    """Logged requisitions for a site that nothing has been done with yet (every item still open), oldest first.
+    These are what "update" merges into one requisition slip per site."""
+    return [r["id"] for r in db.q(
+        "SELECT r.id FROM requisitions r WHERE r.site_code = ? AND r.status = 'SUBMITTED' "
+        "AND EXISTS (SELECT 1 FROM req_items WHERE requisition_id = r.id AND status = 'OPEN') "
+        "AND NOT EXISTS (SELECT 1 FROM req_items WHERE requisition_id = r.id AND status NOT IN ('OPEN','CANCELLED')) "
+        "ORDER BY r.submitted_at, r.id", (site_code,))]
 
 
 def item_by_ref(db: DB, ref: str) -> dict | None:
@@ -165,14 +179,16 @@ def load_dispatch(db: DB, dispatch_id: int) -> Dispatch | None:
     items = [
         DispatchItem(id=i["id"], line_no=i["line_no"], name=i["name"], item_key=i["item_key"], qty=i["qty"],
                      unit=i["unit"], slip_line_id=i["slip_line_id"], slip_no=i["slip_no"],
-                     stock_item=bool(i["stock_item"]), received_qty=i["received_qty"])
+                     stock_item=bool(i["stock_item"]), received_qty=i["received_qty"], ref=i["ref"],
+                     vendor=i["vendor"] or "")
         for i in db.q(
-            "SELECT di.*, s.slip_no FROM dispatch_items di LEFT JOIN slip_lines sl ON sl.id = di.slip_line_id "
-            "LEFT JOIN slips s ON s.id = sl.slip_id WHERE di.dispatch_id = ? ORDER BY di.line_no", (dispatch_id,))
+            "SELECT di.*, s.slip_no, ri.ref, sl.vendor FROM dispatch_items di "
+            "LEFT JOIN slip_lines sl ON sl.id = di.slip_line_id LEFT JOIN slips s ON s.id = sl.slip_id "
+            "LEFT JOIN req_items ri ON ri.id = sl.req_item_id WHERE di.dispatch_id = ? ORDER BY di.line_no", (dispatch_id,))
     ]
     return Dispatch(id=d["id"], dispatch_no=d["dispatch_no"], site_code=d["site_code"], carrier=d["carrier"],
                     note=d["note"], created_by=d["created_by"], created_at=d["created_at"], status=d["status"],
-                    received_at=d["received_at"], received_by=d["received_by"], items=items)
+                    received_at=d["received_at"], received_by=d["received_by"], pdf_path=d["pdf_path"], items=items)
 
 
 def open_dispatches(db: DB, site_code: str) -> list[Dispatch]:
@@ -182,14 +198,27 @@ def open_dispatches(db: DB, site_code: str) -> list[Dispatch]:
 
 def undispatched_lines(db: DB, site_code: str, slip_id: int | None = None) -> list[dict]:
     """Approved slip lines for a site that haven't been sent yet."""
-    sql = ("SELECT sl.id, sl.name, sl.item_key, sl.qty, sl.unit, sl.vendor, s.slip_no FROM slip_lines sl "
-           "JOIN slips s ON s.id = sl.slip_id WHERE sl.site_code = ? AND sl.status = 'APPROVED' AND sl.action = 'BUY' "
+    sql = ("SELECT sl.id, sl.name, sl.item_key, sl.qty, sl.unit, sl.vendor, s.slip_no, ri.ref FROM slip_lines sl "
+           "JOIN slips s ON s.id = sl.slip_id LEFT JOIN req_items ri ON ri.id = sl.req_item_id "
+           "WHERE sl.site_code = ? AND sl.status = 'APPROVED' AND sl.action = 'BUY' "
            "AND sl.received_qty IS NULL AND NOT EXISTS (SELECT 1 FROM dispatch_items di WHERE di.slip_line_id = sl.id)")
     params: list = [site_code]
     if slip_id is not None:
         sql += " AND s.id = ?"
         params.append(slip_id)
     return [dict(r) for r in db.q(sql + " ORDER BY sl.id", params)]
+
+
+def approved_line_for_ref(db: DB, ref: str) -> dict | None:
+    """The approved purchase line for a requirement ref (N17), with the delivery slip it went on, if any."""
+    r = db.one(
+        "SELECT sl.id, sl.name, sl.item_key, sl.qty, sl.unit, sl.site_code, sl.vendor, s.slip_no, "
+        "(SELECT d.dispatch_no FROM dispatch_items di JOIN dispatches d ON d.id = di.dispatch_id "
+        " WHERE di.slip_line_id = sl.id ORDER BY d.id LIMIT 1) AS dispatch_no "
+        "FROM slip_lines sl JOIN slips s ON s.id = sl.slip_id JOIN req_items ri ON ri.id = sl.req_item_id "
+        "WHERE UPPER(ri.ref) = UPPER(?) AND sl.status = 'APPROVED' AND sl.action = 'BUY' ORDER BY sl.id DESC LIMIT 1",
+        (ref,))
+    return dict(r) if r else None
 
 
 def stock_summary(db: DB, site_code: str | None = None) -> list[dict]:
@@ -206,7 +235,8 @@ def stock_summary(db: DB, site_code: str | None = None) -> list[dict]:
 # ---- challans ----
 
 def _challan_query(where: str) -> str:
-    return ("SELECT c.*, s.slip_no, s.decided_by_name, s.decided_by_phone, s.decided_at FROM challans c "
+    return ("SELECT c.*, s.slip_no, s.decided_by_name, s.decided_by_phone, s.decided_at, s.decision_remark "
+            "FROM challans c "
             f"JOIN slips s ON s.id = c.slip_id WHERE {where}")
 
 
@@ -220,6 +250,7 @@ def _load_challan_row(db: DB, c) -> Challan:
         status=c["status"], verify_code=c["verify_code"], signature=c["signature"], pdf_path=c["pdf_path"],
         valid_until=c["valid_until"], created_at=c["created_at"], billed_at=c["billed_at"],
         decided_by_name=c["decided_by_name"], decided_by_phone=c["decided_by_phone"], decided_at=c["decided_at"],
+        printed_at=c["printed_at"], printed_by=c["printed_by"], remark=c["decision_remark"] or "",
         lines=[_slip_line(l) for l in rows],
     )
 
@@ -243,10 +274,16 @@ def open_challans(db: DB) -> list[Challan]:
     return [_load_challan_row(db, c) for c in db.q(_challan_query("c.status IN ('OPEN','PART_BILLED') ORDER BY c.id"))]
 
 
-def billed_qty(db: DB, slip_line_id: int) -> float:
+def billed_qty(db: DB, slip_line_id: int, doc_type: str = "BILL") -> float:
+    """Quantity on recorded shop bills (or, with doc_type='CHALLAN', on the shop's delivery challans)."""
     r = db.one("SELECT COALESCE(SUM(bl.qty), 0) AS q FROM bill_lines bl JOIN bills b ON b.id = bl.bill_id "
-               "WHERE bl.slip_line_id = ? AND b.status = 'RECORDED'", (slip_line_id,))
+               "WHERE bl.slip_line_id = ? AND b.status = 'RECORDED' AND b.doc_type = ?", (slip_line_id, doc_type))
     return r["q"]
+
+
+def supplied_qty(db: DB, slip_line_id: int) -> float:
+    """What the shop has handed over against an indent line: its bill, or its delivery challan before the bill."""
+    return max(billed_qty(db, slip_line_id), billed_qty(db, slip_line_id, "CHALLAN"))
 
 
 # ---- bills ----
@@ -264,7 +301,7 @@ def load_bill(db: DB, bill_id: int) -> Bill | None:
                 vendor=b["vendor"], printed_vendor=b["printed_vendor"], vendor_bill_no=b["vendor_bill_no"], bill_date=b["bill_date"], status=b["status"],
                 tax_total=b["tax_total"], grand_total=b["grand_total"], media=json.loads(b["media"]),
                 unclear=json.loads(b["unclear"]), submitted_by=b["submitted_by"], created_at=b["created_at"],
-                recorded_at=b["recorded_at"], lines=lines)
+                recorded_at=b["recorded_at"], doc_type=b["doc_type"] or "BILL", lines=lines)
 
 
 def draft_bill_id(db: DB, phone: str) -> int | None:
@@ -274,6 +311,9 @@ def draft_bill_id(db: DB, phone: str) -> int | None:
 
 def credit_by_vendor(db: DB, since: str) -> list[tuple[str, float, int]]:
     """Recorded shop bills since a date: (vendor, total, number of bills), largest first."""
-    rows = db.q("SELECT vendor, SUM(grand_total) AS t, COUNT(*) AS n FROM bills WHERE status = 'RECORDED' "
-                "AND recorded_at >= ? GROUP BY vendor ORDER BY t DESC", (since,))
+    # A typed bill or an unreadable total has no grand total: count its lines plus tax instead of ₹0.
+    total = ("CASE WHEN b.grand_total > 0 THEN b.grand_total ELSE b.tax_total + "
+             "COALESCE((SELECT SUM(amount) FROM bill_lines WHERE bill_id = b.id), 0) END")
+    rows = db.q(f"SELECT b.vendor, SUM({total}) AS t, COUNT(*) AS n FROM bills b WHERE b.status = 'RECORDED' "
+                "AND b.doc_type = 'BILL' AND b.recorded_at >= ? GROUP BY b.vendor ORDER BY t DESC", (since,))
     return [(r["vendor"], round(r["t"], 2), r["n"]) for r in rows]

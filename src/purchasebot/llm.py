@@ -197,14 +197,14 @@ When CURRENT PLAN is given, the note edits it (change shop, mark an item not ava
 
 _RATE_MATCH_SYSTEM = """A construction company compares each item it is about to buy with what it paid last time. For each ITEM, choose the PAST PURCHASE that is the same item: same material and the same size, grade or specification. Sizes must match exactly (20 mm is not 25 mm; 20x15 is not 20x20). Different wording is fine ("TMT bar 12mm" = "Saria 12 mm", "Male adapter" = "Male adaptor"), and so is a different brand of the identical item. If none of the candidates is the same item, answer 0. Never guess."""
 
-_BILL_SYSTEM = """You read a shop's bill, cash memo, invoice or delivery challan photographed by the logistics manager of a construction company after buying materials on credit. Read it carefully, including handwriting.
+_BILL_SYSTEM = """You read a shop's bill, cash memo, invoice or delivery challan, photographed by the logistics manager or the accountant of a construction company after buying materials on credit. Read it carefully, including handwriting.
 
 Extract:
 - vendor: the shop's name as printed or written on the bill.
 - bill_no: the bill / invoice / memo number, "" if none.
 - bill_date: the bill date as YYYY-MM-DD, "" if not readable.
-- lines: every item billed. name (keep size/spec), item_key (short lowercase key), qty, unit (nos, kg, bag, mt, m, litre, set, pair, box, roll, packet, sheet, length, ...), rate per unit before tax as written (if only the amount is given, amount / qty), amount for the line.
-  slip_line_id: if the item is one of APPROVED CHALLAN LINES (same item and size), that line's id, else 0. Never match two bill lines to one challan line unless the bill clearly splits it.
+- lines: every item billed. name (keep size/spec), item_key (short lowercase key), qty, unit (nos, kg, bag, mt, m, litre, set, pair, box, roll, packet, sheet, length, ...), rate per unit before tax as written (if only the amount is given, amount / qty; 0 if the paper shows no rates or amounts, as on a delivery challan), amount for the line (0 if none).
+  slip_line_id: if the item is one of APPROVED INDENT LINES (same item and size), that line's id, else 0. Never match two bill lines to one indent line unless the bill clearly splits it. (An indent is the purchase order the company gave the shop; it is not the shop's challan.)
 - tax_total: total GST/tax on the bill, 0 if none shown.
 - grand_total: the bill's final total, 0 if not readable.
 - unclear: anything you could not read with confidence (quote it briefly)."""
@@ -480,7 +480,7 @@ class ClaudeParser:
             block = "document" if mime == "application/pdf" else "image"
             content.append({"type": block, "source": {"type": "base64", "media_type": mime,
                                                       "data": base64.standard_b64encode(data).decode()}})
-        content.append({"type": "text", "text": f"APPROVED CHALLAN LINES (id | item | qty | shop | challan):\n{listing}"
+        content.append({"type": "text", "text": f"APPROVED INDENT LINES (id | item | qty | shop | indent):\n{listing}"
                                                 f"\n\nCAPTION:\n{text or '(none)'}"})
         d = self._call(_BILL_SYSTEM, content, BILL_SCHEMA)
         return BillParse(
@@ -650,7 +650,7 @@ class RuleParser:
         used: set[int] = set()
         for raw in [p.strip() for p in re.split(r"[\n;]", text or "") if p.strip()]:
             low = raw.lower()
-            if m := re.match(r"^(?:bill|invoice|memo)\s*(?:no\.?|number|#)?\s*[:\-]?\s*(\S+)$", low):
+            if m := re.match(r"^(?:bill|invoice|memo|challan)\s*(?:no\.?|number|#)?\s*[:\-]?\s*(\S+)$", low):
                 bill_no = m.group(1).upper()
                 continue
             if m := re.match(r"^(?:grand\s+)?total\s*[:\-]?\s*(?:rs\.?\s*)?(\d+(?:\.\d+)?)$", low):
@@ -658,13 +658,14 @@ class RuleParser:
                 continue
             if re.fullmatch(r"(bill|invoice|challan|cash memo)", low):
                 continue
-            m = _BILL_LINE.match(raw)
-            if not m:
+            m = _BILL_LINE.match(raw) or _ITEM_LINE.match(raw)  # no rate: a shop's delivery challan line
+            if not m or (m.re is _ITEM_LINE and m.group("rest").strip()):
                 unclear.append(raw)
                 continue
             name = m.group("name").strip(" -:")
             key = norm_key(name)
-            q, rate = float(m.group("qty")), float(m.group("rate"))
+            q = float(m.group("qty"))
+            rate = float(m.group("rate")) if m.re is _BILL_LINE else 0.0
             match = next((c for c in challan_lines if c["id"] not in used and
                           (key in norm_key(c["name"]) or norm_key(c["name"]) in key)), None)
             if match:

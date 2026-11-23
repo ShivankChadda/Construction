@@ -1,0 +1,61 @@
+# Trial run roster: five people play the whole workflow. Copy to config/roster.yaml for the trial,
+# fill in the five real WhatsApp numbers, and restart the bot. Use a fresh database for the trial
+# (DATABASE_PATH=data/trial.db) so trial slips never mix with real ones.
+#
+#   Vijay     acts as the site engineer of all three sites (Chandramohan, Tambi Uncle and Sidhu)
+#   Abbas     logistics: forwards from the group, says the shops, sends delivery slips
+#   Dad       approves purchase slips (his name is printed on the indents)
+#   Krishna   accounts: prints indents, uploads shop bills and challans
+#   Shivank   observer and live watcher: gets a copy of every message to and from the bot
+
+company:
+  name: "Kailash Engineering Company"
+  address: "22, Deshmesh Market, Port Blair, Andaman and Nicobar Islands"
+  gstin: ""
+
+sites:
+  - code: NIC
+    name: Nicobar
+    letter: N
+    aliases: [car nicobar, c/n, carnic]
+  - code: KAM
+    name: Kamorta
+    letter: K
+    aliases: [komoota]
+  - code: DIG
+    name: Diglipur
+    letter: D
+    aliases: [diglipur site]
+
+people:
+  - name: Vijay
+    phone: "9000000001"          # TODO: Vijay's number
+    role: engineer
+    sites: [NIC, KAM, DIG]
+    title: Site Engineer (trial)
+
+  - name: Abbas
+    phone: "9000000004"          # TODO
+    role: logistics
+
+  - name: "Father's Full Name"   # TODO: printed as the signature on indents
+    initials: "FN"
+    title: "Managing Director"
+    phone: "9000000005"          # TODO
+    role: approver
+
+  - name: Krishna
+    title: Head Accountant
+    phone: "9000000008"          # TODO
+    role: accounts
+
+  - name: Shivank
+    phone: "9000000006"          # TODO
+    role: observer
+    watch: true
+
+vendors:
+  - name: Om Traders
+    aliases: [om, ome, ome trader, om trader]
+  - name: Hira Metals
+    aliases: [hera, hera metals, heera, heera metals]

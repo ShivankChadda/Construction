@@ -39,9 +39,14 @@ class Person:
     name: str
     phone: str
     role: str
-    site: str = ""  # engineers only
+    site: str = ""  # engineers only: their (first) site
     initials: str = ""
     title: str = ""
+    sites: tuple[str, ...] = ()  # engineers: every site they look after (one person can cover several)
+    watch: bool = False  # live watcher: gets a copy of every message to and from the bot
+
+    def covers(self, site_code: str) -> bool:
+        return site_code in (self.sites or ((self.site,) if self.site else ()))
 
     @property
     def short_phone(self) -> str:
@@ -85,7 +90,10 @@ class Roster:
         return s.name if s else code
 
     def engineers_for(self, site_code: str) -> list[Person]:
-        return [x for x in self.people if x.role == "engineer" and x.site == site_code]
+        return [x for x in self.people if x.role == "engineer" and x.covers(site_code)]
+
+    def watchers(self) -> list[Person]:
+        return [x for x in self.people if x.watch]
 
     def find_site(self, text: str) -> Site | None:
         """Match 'Nicobar', 'nic', 'Kamorta', 'Komoota' (fuzzy) to a site."""
@@ -158,17 +166,20 @@ def roster_from_dict(data: dict) -> Roster:
         if phone in seen:
             raise ValueError(f"Phone {phone} appears twice in the roster")
         seen.add(phone)
-        site = str(p.get("site") or "").upper()
-        if role == "engineer" and site not in site_codes:
+        raw_sites = p.get("sites") or p.get("site") or []
+        p_sites = tuple(str(x).upper() for x in ([raw_sites] if isinstance(raw_sites, str) else raw_sites))
+        if role == "engineer" and (not p_sites or any(x not in site_codes for x in p_sites)):
             raise ValueError(f"Engineer {p['name']} must have a site from {sorted(site_codes)}")
         people.append(
             Person(
                 name=p["name"],
                 phone=phone,
                 role=role,
-                site=site,
+                site=p_sites[0] if p_sites else "",
                 initials=p.get("initials") or "".join(w[0] for w in p["name"].split()[:3]).upper(),
                 title=p.get("title") or "",
+                sites=p_sites if role == "engineer" else (),
+                watch=bool(p.get("watch")),
             )
         )
     if not any(p.role == "approver" for p in people):

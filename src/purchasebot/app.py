@@ -16,7 +16,7 @@ from . import clock
 from .config import Settings, get_settings
 from .fmt import inr, qty
 from .signing import canonical
-from .store import billed_qty, challan_by_number, load_slip
+from .store import challan_by_number, load_slip, supplied_qty
 from .whatsapp import parse_webhook, verify_signature
 from .workflow import Bot
 
@@ -92,12 +92,12 @@ def create_app(bot: Bot | None = None, settings: Settings | None = None, run_sch
 
     @app.get("/verify/{slip_no}", response_class=HTMLResponse)
     def verify_slip(slip_no: str, c: str = ""):
-        if slip_no.count("-") == 2:  # PS-0007-1: a shop's challan
+        if slip_no.count("-") == 2:  # IND-0007-1 (older: PS-0007-1): a shop's indent
             ch = challan_by_number(bot.db, slip_no)
             if not ch or not ch.verify_code or not hmac.compare_digest(c.upper(), ch.verify_code):
                 raise HTTPException(status_code=404, detail="Not found")
             valid = bot.signer.verify(canonical(bot.challan_payload(ch)), ch.signature or "")
-            billed = {l.id: billed_qty(bot.db, l.id) for l in ch.lines}
+            billed = {l.id: supplied_qty(bot.db, l.id) for l in ch.lines}
             return HTMLResponse(_challan_page(ch, bot.roster.company.name, valid, billed, bot.roster.site_name))
         row = bot.db.one("SELECT id, verify_code FROM slips WHERE slip_no = ?", (slip_no,))
         # The code acts as a capability: without it, don't reveal that the slip exists.
@@ -167,12 +167,14 @@ Prepared by {escape(slip.prepared_by_name)} · Verification code {escape(slip.ve
 def _challan_page(ch, company: str, valid: bool, billed: dict[int, float], site_name) -> str:
     expired = bool(ch.valid_until) and clock.now_iso() > ch.valid_until
     if not valid:
-        verdict = "<div class='bad'>✘ Signature check FAILED — do not supply against this challan</div>"
+        verdict = "<div class='bad'>✘ Signature check FAILED — do not supply against this indent</div>"
     elif ch.status == "CANCELLED":
-        verdict = "<div class='bad'>✘ This challan was cancelled — do not supply</div>"
+        verdict = "<div class='bad'>✘ This indent was cancelled — do not supply</div>"
     elif ch.status == "BILLED":
         verdict = (f"<div class='warn'>Genuine, but <b>already billed</b> on {clock.fmt(ch.billed_at)} — "
                    "do not supply again against it</div>")
+    elif ch.lines and all(billed.get(l.id, 0) >= l.qty - 1e-9 for l in ch.lines):
+        verdict = "<div class='warn'>Genuine, but <b>already supplied in full</b> — do not supply again against it</div>"
     elif expired:
         verdict = f"<div class='warn'>Genuine, but <b>expired</b> on {clock.fmt(ch.valid_until)} — ask for a new approval</div>"
     elif ch.status == "PART_BILLED":
@@ -200,12 +202,12 @@ th,td{{text-align:left;padding:8px 6px;border-bottom:1px solid var(--rule);verti
 td small{{display:block;color:var(--muted)}} .wrap{{overflow-x:auto}}
 </style></head><body><main>
 <div class="muted">{escape(company)}</div>
-<h1>Purchase challan {escape(ch.challan_no)}</h1>
+<h1>Purchase indent {escape(ch.challan_no)}</h1>
 <p>To <b>{escape(ch.vendor)}</b></p>
 {verdict}
 <p>Approved by <b>{escape(ch.decided_by_name or '')}</b> on {clock.fmt(ch.decided_at)}{valid_line}<br>
 Verification code {escape(ch.verify_code or '')}</p>
-<div class="wrap"><table><thead><tr><th>#</th><th>Item</th><th>Approved</th><th>Billed</th><th>Still open</th></tr></thead>
+<div class="wrap"><table><thead><tr><th>#</th><th>Item</th><th>Approved</th><th>Supplied</th><th>Still open</th></tr></thead>
 <tbody>{rows}</tbody></table></div>
 <p class="muted">Supply only the items and quantities still open. If the paper you were shown differs from this page,
 it has been altered.</p>

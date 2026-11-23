@@ -144,6 +144,19 @@ def read_decision(text: str, n_lines: int) -> Decision:
     return _partial(listed, lines - listed, lines)
 
 
+def approve_with_note(text: str) -> bool:
+    """'haan, sariya Hira se lena' / 'ok but bargain on cement': an approval that also says something.
+    read_decision treats these as questions (too much free text to be sure). The bot offers the approver one tap:
+    approve everything with the text printed on the indents as his note, or send it to logistics only.
+    Never offered when the reply has a reject word or line numbers."""
+    toks = _tokens(text)
+    kinds = [_kind(t) for t in toks]
+    if "yes" in kinds:
+        kinds = ["other" if (t == "na" and k == "no") else k for t, k in zip(toks, kinds)]
+    words = [t for t, k in zip(toks, kinds) if k == "other" and t.isalpha()]
+    return "yes" in kinds and "no" not in kinds and "num" not in kinds and bool(words)
+
+
 def _partial(approve: set[int], reject: set[int], lines: set[int]) -> Decision:
     if not approve:
         return Decision(REJECT_ALL, reject=lines)

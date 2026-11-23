@@ -26,7 +26,7 @@ SENT = "SENT"               # already sent to site earlier; closed without a pur
 DROP = "DROP"               # not needed; closed
 NOTE_ACTIONS = (PENDING_STOCK, SENT, DROP)
 
-# Challan statuses
+# Indent statuses (an indent is the signed per-shop purchase order; the table is still called challans)
 OPEN = "OPEN"
 PART_BILLED = "PART_BILLED"
 BILLED = "BILLED"
@@ -53,6 +53,8 @@ class ReqItem:
     spec: str = ""
     status: str = "OPEN"
     note: str = ""
+    asked_at: str | None = None
+    asked_in: str | None = None
 
 
 @dataclass
@@ -132,6 +134,8 @@ class DispatchItem:
     slip_no: str | None
     stock_item: bool
     received_qty: float | None
+    ref: str | None = None
+    vendor: str = ""
 
 
 @dataclass
@@ -146,6 +150,7 @@ class Dispatch:
     status: str
     received_at: str | None
     received_by: str | None
+    pdf_path: str | None = None
     items: list[DispatchItem] = field(default_factory=list)
 
 
@@ -168,6 +173,7 @@ class Slip:
     verify_code: str | None
     pdf_path: str | None
     drive_link: str | None
+    decision_remark: str = ""
     lines: list[SlipLine] = field(default_factory=list)   # BUY lines: what the approver decides on
     notes: list[SlipLine] = field(default_factory=list)   # pending / already sent / not needed
 
@@ -222,6 +228,9 @@ class Challan:
     decided_by_name: str | None
     decided_by_phone: str | None
     decided_at: str | None
+    printed_at: str | None = None
+    printed_by: str | None = None
+    remark: str = ""
     lines: list[SlipLine] = field(default_factory=list)
 
 
@@ -257,7 +266,13 @@ class Bill:
     submitted_by: str
     created_at: str
     recorded_at: str | None
+    doc_type: str = "BILL"
     lines: list[BillLine] = field(default_factory=list)
+
+    @property
+    def is_challan(self) -> bool:
+        """The shop's delivery challan: quantities only, the bill with rates follows."""
+        return self.doc_type == "CHALLAN"
 
     @property
     def lines_total(self) -> float:

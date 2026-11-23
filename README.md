@@ -2,31 +2,36 @@
 
 A WhatsApp bot that runs site purchases for a multi-site construction company and makes leakage visible:
 
-1. **Site requirements** (Nicobar, Kamorta, Diglipur) keep coming into the *Kailash Material* group as text, **voice notes in Hindi**, or **photos of handwritten lists**. Abbas forwards each one to the bot, or engineers message the bot directly. The bot turns it into a clean, numbered requirement for the right site.
-2. **Logistics (Abbas)** sees every open item, sorted by site, and says (usually by voice) **which shop** each item comes from, with no prices: *"N17 N18 Om Traders, N19 nahi mila, N20 already sent"*. Items not available stay pending with the reason; items already sent or not needed are closed and the site is told.
-3. **The approver** gets the **purchase list** on WhatsApp as a PDF plus a summary: per site, each item's shop and the **last rate paid** (from recorded bills and Zoho Books), an estimated value, and alerts. He replies **"haan"**, **"no"**, or **"3 nahi"**, or taps a button.
-4. On approval the bot issues the signed list and **one signed challan per shop** (no prices) with **his name, initials stamp, verification code and QR code**. Shops supply on credit only against their challan; the QR shows whether it is genuine, already billed or expired.
-5. After buying, Abbas sends a **photo of the shop's bill**. The bot reads it, checks it against the challan (items not approved, more than approved, rate above last time, total not adding up), and after Abbas confirms sends it to the approver and accounts. The billed rates become the next "last rate".
-6. Everything is filed in **Google Drive** and logged in a **Google Sheet** (Purchase Register, Bills, Requisitions, Stock Ledger, Stock Summary, Audit Log).
-7. When Abbas forwards his dispatch post (photo of the list + "handed over to Prem in ship" / "loaded in Anand Bus"), the bot reads every item and asks the site to confirm what arrived with one tap. Shortages go straight to Abbas and Dad. **Site stock** updates from what actually arrived.
+1. **Site requirements** (Nicobar: Chandramohan, Kamorta: Tambi Uncle, Diglipur: Sidhu) keep coming into the *Kailash Material* group as text, **voice notes in Hindi**, or **photos of handwritten lists**. Abbas forwards each one to the bot (KEC Purchase Desk). The bot logs it under the right site with item refs (N17, K4, D9).
+2. **`update`**: anyone in the office types it and the day's messages become **one requisition slip per site**. Four messages (Nicobar 9:00, Kamorta 9:30, Diglipur 9:35, Nicobar 11:00) become three slips. Refs stay the same. An item a site asked for twice is flagged, never silently added up.
+3. **Purchase slip.** Abbas says (usually by voice) **which shop** each item comes from, with no prices: *"N17 N18 Om Traders, N19 nahi mila, N20 already sent"*.
+4. **Approval.** Dad gets the slip on WhatsApp as a PDF plus a summary: per site, each item's shop and the **last rate paid** (from recorded bills and Zoho Books), an estimate, and alerts. He replies **"haan"**, **"no"**, **"3 nahi"**, or **"haan, cement ka rate check karna"**. The last one approves with his note printed on the indents, after one confirm tap.
+5. **Indents.** On approval the bot issues **one signed indent per shop** (no prices), with his name, initials stamp, note, verification code and QR code. Abbas gets them, and **Krishna (accounts) gets one print file**. She prints it, hands it to Abbas and taps **🖨 Printed**; Abbas is told.
+6. **Shop's challan or bill.** After buying, Abbas gives the shop's paper to Krishna, who sends a photo. Abbas can also send it from the shop. The bot reads it and checks it against the indent: items not approved, more than approved, rate above last time, total not adding up. A **challan** (no rates) and the shop's later **bill** match the same indent without counting twice. The same bill can't be recorded twice.
+7. **Delivery slip.** Abbas says how each item goes: *"dispatch N17 N18 MV Campbell Bay / K4 Anand bus"*. One delivery slip (PDF) per site and carrier goes to the site engineer, Dad and Krishna. The engineer taps **All received** or reports a shortage, which goes to Abbas, Dad and Krishna. **Site stock** updates from what actually arrived.
+8. **Bill vs delivery.** For each shop's indent the bot compares the bill, the delivery slip and what the site received, and sends ✅ / ⚠️ to Dad, Krishna and Abbas without being asked. `match PS-42` shows it any time.
+9. Everything is filed in **Google Drive** and logged in a **Google Sheet** (Purchase Register, Bills, Requisitions, Dispatches, Stock Ledger, Stock Summary, Audit Log).
 
 ```mermaid
 flowchart LR
-  E[Engineer<br/>text / voice / photo] -->|✅ Confirm| R[Requirement<br/>REQ-NIC-0012<br/>items N17, N18]
-  R --> A[Abbas<br/>'N17 Om se, N18 nahi mila']
-  A -->|📤 Send| S[List PS-0042<br/>shop + last rate + alerts]
-  S --> F{Approver<br/>yes · no · 3 nahi}
+  E[Engineer posts<br/>in the group] -->|Abbas forwards| R[REQ per message]
+  R -->|update| RS[One requisition<br/>slip per site]
+  RS --> A[Abbas: shop per item]
+  A --> S[Purchase slip PS-0042<br/>shop + last rate + alerts]
+  S --> F{Dad<br/>haan · 3 nahi · haan + note}
   F -->|question| A
-  F -->|approved| P[Signed list +<br/>one challan per shop]
-  P --> B[Shop bill photo<br/>checked vs challan]
-  B --> O[Approver + accounts]
-  B --> D[Drive + Sheets]
-  P --> A2[Abbas dispatches]
-  A2 --> G[Engineer: All received / short]
-  G --> K[Site stock]
+  F -->|approved| P[One signed indent per shop]
+  P --> K[Krishna prints<br/>→ Abbas buys]
+  K --> B[Shop challan / bill<br/>checked vs indent]
+  K --> D[Delivery slip<br/>per site + carrier]
+  D --> G[Engineer: All received / short]
+  B --> C[Bill vs delivery<br/>per shop → Dad, Krishna]
+  D --> C
+  G --> C
+  G --> ST[Site stock]
 ```
 
-See [`docs/samples/`](docs/samples) for real output from the scripted demo: a pending purchase list, a signed partly-approved list, a shop's signed challan, the requirement list, and the full WhatsApp conversation (including a shop bill checked against its challan).
+See [`docs/samples/`](docs/samples) for real output from the scripted demo: a requisition slip, a pending purchase slip, the signed slip, a shop's indent and the print file of all indents, a delivery slip, and the full WhatsApp conversation. **[`docs/TRIAL_RUN.md`](docs/TRIAL_RUN.md)** is the script for a five-person trial on real phones before the sites start.
 
 ## What stops leakage
 
@@ -35,8 +40,10 @@ See [`docs/samples/`](docs/samples) for real output from the scripted demo: a pe
 | Buying things no site asked for | Lines without a site requirement are flagged **"Not requested by any site engineer"** |
 | Buying more than asked | **"Buying 60 bag; site asked for 50"** |
 | Inflated rates | The approver sees the last rate paid for every item (bills + Zoho Books), and each shop bill is checked: **"Rate ₹450 is 12% above last ₹400 (Om Traders, 01 Sep)"** |
-| Billing for things not approved | Each shop bill is matched to its signed challan: **"Not on challan PS-0042-1 — was not approved"**, **"Billed 60 bag; approved 50 bag"** |
-| Supplying against an old or copied approval | Challans are per shop, signed, valid 7 days, and show **"already billed"** on the QR page once billed |
+| Billing for things not approved | Each shop bill or challan is matched to its signed indent: **"Not on indent IND-0042-1 — was not approved"**, **"Billed 60 bag; approved 50 bag"** |
+| Billing twice for the same goods | The shop's challan and its later bill count once; the same bill number from the same shop is refused the second time |
+| Billed but not sent, or sent but never billed | Per shop, bill vs delivery slip vs site receipt: **"5 kg bought but not on a delivery slip"**, **"Sent 50 bag with no shop bill or challan recorded"** |
+| Supplying against an old or copied approval | Indents are per shop, signed, valid 7 days, and show **"already supplied"** on the QR page once the shop's challan or bill is in |
 | New or friendly vendors | Vendors not on the approved list are flagged **"New vendor"** |
 | Buying the same thing twice | **"Already bought 40 bag for Nicobar on 10 Oct (PS-0001)"** |
 | Requirements invented at the office | Requirements Abbas types on a site's behalf are marked and flagged |
@@ -53,9 +60,10 @@ The group keeps running the company exactly as it does now. The AI works alongsi
 
 | Who | What they do |
 |---|---|
-| Engineers, supervisors | **Nothing new.** They keep posting requirements in the group (text, photos, voice notes). When the Purchase Desk messages them about a dispatch, they tap **✅ All received**. If they forget, they get one reminder after 2 days. |
-| Abbas | Once or twice a day he selects the new requirement posts in the group and **forwards them all at once** to the Purchase Desk. The bot logs each one under the right site and sends **one summary**. Any message that doesn't name a site gets three site buttons; chat and reminders are skipped. He forwards his own dispatch posts the same way. Prices go in his chat with the bot (`N12 Om Traders 420`). Each morning he gets **today's list**: what each site is waiting for, how long, and what's approved but not sent. |
-| Dad | Priced slips with alerts arrive in his chat with the Purchase Desk. He replies as he does in the group ("haan", "Abbas do it", "3 nahi"). Each evening he gets a **site-by-site summary**: what's waiting, what's in transit, shortages, spend. |
+| Engineers, supervisors | **Nothing new.** They keep posting requirements in the group (text, photos, voice notes). When the delivery slip comes, they tap **✅ All received** (or report a shortage). If they forget, they get one reminder after 2 days. |
+| Abbas | Forwards the requirement posts from the group as they come; the bot logs each under its site. **`update`** turns them into one requisition slip per site. He says the shop per item (`N12 Om Traders`), gets one indent per shop after approval, and sends the **delivery slip** (`dispatch N12 N13 MV Campbell Bay`). Each morning he gets **today's list**: what each site is waiting for, how long, and what's approved but not sent. |
+| Dad | Purchase slips with last rates and alerts arrive in his chat with the Purchase Desk. He replies as he does in the group ("haan", "3 nahi", "haan, cement ka rate check karna"). He also gets the shop bills, delivery slips, shortages and the bill-vs-delivery check per shop. Each evening, a **site-by-site summary**. |
+| Krishna (accounts) | Prints the indents (one file per approved slip) and taps **🖨 Printed**. Uploads the shop's challans and bills. Gets the delivery slips, shortages and the bill-vs-delivery check per shop: what to look at before paying a shop. |
 
 What the AI does with it:
 - reads messy posts, Hindi voice notes and handwritten-list photos into clean items for the right site
@@ -84,7 +92,8 @@ Open [`docs/trial.html`](docs/trial.html) in a browser for a guided, clickable t
 pip install -e '.[dev]'
 purchasebot demo            # scripted run: 3 sites → slip → question → partial approval → delivery → stock
 purchasebot simulate        # chat as anyone:  @abbas fwd: Diglipur site requirements -- welding goggles 10 nos   @father ^ yes
-pytest                      # 97 tests
+purchasebot simulate --roster config/roster.trial.yaml   # rehearse the five-person trial
+pytest                      # 140 tests
 ```
 
 Without `ANTHROPIC_API_KEY`, the demo and simulator use a simple offline parser that understands lines like *"cement 50 bags"*. With the key, Claude reads Hinglish, abbreviations, voice transcripts and photos.
@@ -106,7 +115,9 @@ src/purchasebot/
   llm.py          Claude extraction (structured JSON) + offline fallback parser
   speech.py       Sarvam speech-to-text for voice notes (splits long notes with ffmpeg)
   whatsapp.py     WhatsApp Cloud API client, webhook parsing, signature check
-  pdf.py          purchase list, per-shop challan and requirement list PDFs
+  pdf.py          purchase slip, per-shop indent (and print file), requisition slip, delivery slip, requirement list
+  recon.py        bill vs delivery slip vs site receipt, per indent
+  watch.py        live copies of every message for watchers (watch: true in the roster)
   rates.py        last-rate lookup (strict on sizes) over bills, Zoho Books and quoted rates
   zoho.py         read-only Zoho Books sync of bill and item rates
   signing.py      Ed25519 signature + verification code
@@ -118,7 +129,7 @@ config/roster.example.yaml   sites, people, phone numbers, vendors
 
 ## Worth adding next
 
-1. **Challans to shops on WhatsApp.** Send each shop its signed challan directly, so it arrives before Abbas does. Needs each shop's number and a second Meta template.
+1. **Indents to shops on WhatsApp.** Send each shop its signed indent directly, so it arrives before Abbas does. Needs each shop's number and a second Meta template.
 2. **Draft bills into Zoho Books.** Create the vendor bill in Zoho from the recorded photo, so accounts only check it instead of typing it.
 3. **Weekly stock count.** Every Saturday the bot asks each engineer to count 5–10 key items. Differences from the ledger show consumption that was never reported, or theft.
 4. **Approval limits.** Slips under, say, ₹5,000 could be approved by a deputy, so your father only sees the big ones. This is not built in because it invites splitting large purchases into small slips. Turn it on only with a daily cap.
