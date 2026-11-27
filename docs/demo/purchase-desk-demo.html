@@ -248,30 +248,11 @@ select,.btn{border:1px solid var(--line);background:var(--paper);border-radius:8
 .mcard{background:#fff;border-radius:6px;max-width:720px;width:100%;max-height:100%;overflow:auto;box-shadow:0 20px 50px -10px rgba(0,0,0,.4);position:relative}
 .mbar{position:sticky;top:0;background:#3C4043;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:13px;z-index:1}
 .mbar button{border:0;background:none;color:#fff;font-size:20px;line-height:1}
-.pdf{padding:26px 28px 30px;font-family:var(--f-body);color:#1F2933;font-size:12.5px;position:relative;overflow-x:auto}
-.pdf .ph{display:flex;justify-content:space-between;gap:16px;border-bottom:2px solid #1F2933;padding-bottom:8px;margin-bottom:12px;flex-wrap:wrap}
-.pdf .co b{font-family:var(--f-head);font-size:18px;display:block}
-.pdf .co small{color:#6B7280}
-.pdf .dt{text-align:right}
-.pdf .dt b{font-family:var(--f-head);font-size:16px;display:block;letter-spacing:.02em}
-.pdf .dt span{font-family:var(--f-mono);font-size:12px}
-.pdf .banner{color:#fff;font-weight:700;text-align:center;padding:6px;border-radius:2px;margin:6px 0 12px;font-size:12px;letter-spacing:.04em}
-.pdf table{width:100%;border-collapse:collapse;margin:6px 0 10px;min-width:440px}
-.pdf th{text-align:left;border-bottom:1.5px solid #1F2933;padding:4px;font-size:11.5px}
-.pdf td{padding:4px;border-bottom:1px solid #EEE;vertical-align:top}
-.pdf td.n,.pdf th.n{text-align:right;font-variant-numeric:tabular-nums}
-.pdf h3{font-family:var(--f-head);font-size:13px;margin:12px 0 2px}
-.pdf .flag{color:var(--warn);font-size:11px}
-.pdf .sig{border:1.5px solid #1E3A8A;padding:10px 12px;display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap}
-.pdf .sig .nm{font-family:"Times New Roman",Times,serif;font-style:italic;font-weight:700;font-size:22px;color:#1E3A8A}
-.pdf .stamp{width:84px;height:84px;border-radius:50%;border:2.5px solid #1E3A8A;color:#1E3A8A;display:grid;place-items:center;text-align:center;font-weight:800;font-size:22px;transform:rotate(-12deg);flex:none;line-height:1}
-.pdf .stamp small{display:block;font-size:8px;font-weight:700;letter-spacing:.08em}
-.pdf .qr{width:72px;height:72px;flex:none}
-.pdf .notebx{border:1px solid var(--warn);padding:6px 9px;margin:8px 0;font-size:12px}
-.pdf .wm{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-family:var(--f-head);font-weight:800;font-size:64px;color:rgba(179,38,30,.12);transform:rotate(-24deg)}
-.pdf .printed{position:absolute;top:70px;right:30px;border:3px solid #2E7D4F;color:#2E7D4F;font-family:var(--f-head);font-weight:800;padding:4px 12px;transform:rotate(8deg);font-size:16px;letter-spacing:.1em;background:rgba(255,255,255,.85)}
-.pdf .pgbreak{border-top:2px dashed #CCC;margin:24px -28px;position:relative}
-.pdf .pgbreak span{position:absolute;top:-9px;left:50%;transform:translateX(-50%);background:#fff;padding:0 8px;font-size:10px;color:#999;font-family:var(--f-mono)}
+.mbar .mtools{display:flex;align-items:center;gap:10px}
+.mbar .mprint{font-size:13px;font-weight:600;background:#fff;color:#2A251D;border-radius:6px;padding:6px 11px;display:inline-flex;gap:6px;align-items:center}
+.mbar .mprint svg{width:15px;height:15px}
+.docprint{border:0;background:none;color:#027EB5;font-size:12px;font-weight:600;padding:2px 0 4px;display:inline-flex;gap:5px;align-items:center}
+.docprint svg{width:14px;height:14px}
 .toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#2A251D;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;z-index:30;max-width:calc(100% - 32px);box-shadow:0 8px 20px -6px rgba(0,0,0,.4)}
 .toast[hidden]{display:none}
 </style>
@@ -304,7 +285,7 @@ select,.btn{border:1px solid var(--line);background:var(--paper);border-radius:8
     <div class="next" id="next"></div>
   </section>
 
-  <p class="howto"><span><b>Forward:</b> in Abbas's phone, tap ↪ beside a group post.</span><span><b>Reply:</b> tap ↩ beside any message to quote it.</span><span><b>Voice:</b> with the box empty, tap the mic.</span><span><b>Bills:</b> tap 📎 in Krishna's or Abbas's phone.</span><span><b>PDFs:</b> tap any document to open it.</span></p>
+  <p class="howto"><span><b>Forward:</b> in Abbas's phone, tap ↪ beside a group post.</span><span><b>Reply:</b> tap ↩ beside any message to quote it.</span><span><b>Voice:</b> with the box empty, tap the mic.</span><span><b>Bills:</b> tap 📎 in Krishna's or Abbas's phone.</span><span><b>PDFs and printing:</b> open any document and tap <b>Print</b>.</span></p>
 
   <nav class="tabs" id="tabs" aria-label="Phones"></nav>
   <section class="phones" id="phones" aria-label="WhatsApp phones"></section>
@@ -329,7 +310,7 @@ select,.btn{border:1px solid var(--line);background:var(--paper);border-radius:8
 </div>
 
 <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mTitle">
-  <div class="mcard"><div class="mbar"><span id="mTitle">Document</span><button type="button" id="mClose" aria-label="Close">×</button></div><div id="mBody"></div></div>
+  <div class="mcard"><div class="mbar"><span id="mTitle">Document</span><span class="mtools"><button type="button" id="mPrint" class="mprint"></button><button type="button" id="mClose" aria-label="Close">×</button></span></div><div id="mBody"></div></div>
 </div>
 <div class="toast" id="toast" hidden></div>
 
@@ -402,7 +383,32 @@ function freshState(scenario){
 }
 let S = freshState();
 const UI = {open:{eng:"group", abbas:"group", krishna:"desk:krishna", dad:"desk:dad"}, tab:"eng", reply:{}, typing:{}, sheet:null, busy:false};
-const CAP = {db:null, sample:null, images:false, imageTypes:[], dict:null, tts:null, user:null, uid:null};
+const CAP = {db:null, sample:null, images:false, imageTypes:[], dict:null, tts:null, user:null, uid:null, downloads:null};
+// The documents' own styles: used in the viewer and in the print-ready file.
+const DOC_CSS = `.pdf{padding:26px 28px 30px;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1F2933;font-size:12.5px;position:relative;overflow-x:auto}
+.pdf .ph{display:flex;justify-content:space-between;gap:16px;border-bottom:2px solid #1F2933;padding-bottom:8px;margin-bottom:12px;flex-wrap:wrap}
+.pdf .co b{font-family:Archivo,'Helvetica Neue',Arial,sans-serif;font-size:18px;display:block}
+.pdf .co small{color:#6B7280}
+.pdf .dt{text-align:right}
+.pdf .dt b{font-family:Archivo,'Helvetica Neue',Arial,sans-serif;font-size:16px;display:block;letter-spacing:.02em}
+.pdf .dt span{font-family:'IBM Plex Mono',Consolas,'Courier New',monospace;font-size:12px}
+.pdf .banner{color:#fff;font-weight:700;text-align:center;padding:6px;border-radius:2px;margin:6px 0 12px;font-size:12px;letter-spacing:.04em}
+.pdf table{width:100%;border-collapse:collapse;margin:6px 0 10px;min-width:440px}
+.pdf th{text-align:left;border-bottom:1.5px solid #1F2933;padding:4px;font-size:11.5px}
+.pdf td{padding:4px;border-bottom:1px solid #EEE;vertical-align:top}
+.pdf td.n,.pdf th.n{text-align:right;font-variant-numeric:tabular-nums}
+.pdf h3{font-family:Archivo,'Helvetica Neue',Arial,sans-serif;font-size:13px;margin:12px 0 2px}
+.pdf .flag{color:#A35F00;font-size:11px}
+.pdf .sig{border:1.5px solid #1E3A8A;padding:10px 12px;display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.pdf .sig .nm{font-family:'Times New Roman',Times,serif;font-style:italic;font-weight:700;font-size:22px;color:#1E3A8A}
+.pdf .stamp{width:84px;height:84px;border-radius:50%;border:2.5px solid #1E3A8A;color:#1E3A8A;display:grid;place-items:center;text-align:center;font-weight:800;font-size:22px;transform:rotate(-12deg);flex:none;line-height:1}
+.pdf .stamp small{display:block;font-size:8px;font-weight:700;letter-spacing:.08em}
+.pdf .qr{width:72px;height:72px;flex:none}
+.pdf .notebx{border:1px solid #A35F00;padding:6px 9px;margin:8px 0;font-size:12px}
+.pdf .wm{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-family:Archivo,'Helvetica Neue',Arial,sans-serif;font-weight:800;font-size:64px;color:rgba(179,38,30,.12);transform:rotate(-24deg)}
+.pdf .printed{position:absolute;top:70px;right:30px;border:3px solid #2E7D4F;color:#2E7D4F;font-family:Archivo,'Helvetica Neue',Arial,sans-serif;font-weight:800;padding:4px 12px;transform:rotate(8deg);font-size:16px;letter-spacing:.1em;background:rgba(255,255,255,.85)}
+.pdf .pgbreak{border-top:2px dashed #CCC;margin:24px -28px;position:relative}
+.pdf .pgbreak span{position:absolute;top:-9px;left:50%;transform:translateX(-50%);background:#fff;padding:0 8px;font-size:10px;color:#999;font-family:'IBM Plex Mono',Consolas,'Courier New',monospace}`;
 
 // =====================================================================================================
 // Small helpers
@@ -1602,11 +1608,49 @@ function docDelivery(d){
   <table><thead><tr><th>#</th><th>Ref</th><th>Item</th><th class="n">Qty</th><th>Shop / slip</th><th class="n">Received</th></tr></thead><tbody>${d.items.map(i => `<tr><td>${i.n}</td><td>${esc(i.ref)}</td><td>${esc(i.name)}</td><td class="n">${q(i.qty)} ${esc(i.unit)}</td><td>${esc(i.vendor)} · ${esc(i.slipNo)}</td><td class="n">____</td></tr>`).join("")}</tbody></table>
   <p style="font-size:11px;color:#6B7280">On arrival the site confirms on WhatsApp: All received, or Short/damaged with what actually came. Shortages go to Abbas, Dad and Krishna at once.</p></div>`;
 }
+let openDocRef = null;
+function printableHTML(d){
+  // The raw document (no "PRINTED" or "SUPPLIED" overlays), one indent per A4 page.
+  const body = (d.html || "").replace(/<div class="pgbreak"><span>[^<]*<\/span><\/div>/g, '<div class="pgnew"></div>');
+  const title = d.name.replace(/\.pdf$/i, "");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=Inter:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>${DOC_CSS}
+@page{size:A4;margin:12mm}
+html,body{margin:0;background:#fff}
+.pdf{overflow:visible;max-width:186mm;margin:0 auto}
+.pdf table{min-width:0}
+.pgnew{break-before:page;page-break-before:always;height:0}
+.pdf .banner,.pdf .stamp,.pdf .sig,.pdf .notebx{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bar{font:14px system-ui,Segoe UI,Arial,sans-serif;background:#FFF5C4;border-bottom:1px solid #E6D88A;padding:10px 16px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+.bar button{font:inherit;font-weight:600;border:0;background:#075E54;color:#fff;border-radius:6px;padding:7px 14px;cursor:pointer}
+@media print{.bar{display:none}}
+</style></head><body>
+<div class="bar"><span>${esc(title)} is ready to print. Choose your printer in the dialog. If it didn't open, press <b>Ctrl + P</b>.</span><button type="button" onclick="window.print()">Print</button></div>
+${body}
+<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},400)});<\/script>
+</body></html>`;
+}
+function printDoc(d, p){
+  if (!CAP.downloads) { toast("Printing needs the page open in claude.ai on your computer. This view can't save the print file."); return; }
+  const filename = d.name.replace(/\.pdf$/i, "") + "_print.html";
+  // save() runs straight from the click, so the browser treats it as the viewer's own download.
+  CAP.downloads.save({filename, data: printableHTML(d)}).then(() => {
+    toast(`Saved ${filename}. Open it from Downloads: the print dialog opens with your printer.` + (d.type === "print" ? " Then tap 🖨 Printed in Krishna's phone." : ""));
+  }).catch(e => {
+    const code = e?.code;
+    if (code === "declined") return toast("Not saved, so nothing to print.");
+    if (code === "rate_limited") return toast("A save is already waiting for you. Finish that one first.");
+    if (code === "host_unavailable") return toast("This app can't save files. Open the demo in a browser on your computer to print.");
+    toast("Printing isn't available in this view. Open the demo in claude.ai on your computer.");
+  });
+}
 function openDoc(d){
   let html = d.html || "<div class='pdf'>Document</div>";
   if (d.type === "print" && S.indents.some(i => i.slipId === d.slipId && i.printed)) html = html.replace('<div class="pdf">', '<div class="pdf"><div class="printed">PRINTED · HANDED TO ABBAS</div>');
   if (d.type === "indent" && S.indents.find(i => i.no === d.ind)?.status === "BILLED") html = html.replace('<div class="pdf">', '<div class="pdf"><div class="wm">SUPPLIED</div>');
-  $("#mTitle").textContent = d.name; $("#mBody").innerHTML = html; $("#modal").hidden = false; $("#mClose").focus();
+  openDocRef = d;
+  $("#mTitle").textContent = d.name; $("#mBody").innerHTML = html; $("#modal").hidden = false; $("#mPrint").focus();
 }
 
 // =====================================================================================================
@@ -1650,6 +1694,7 @@ const ICON = {
   pause:`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>`,
   reply:`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>`,
   fwd:`<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z"/></svg>`,
+  printer:`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 8H5a3 3 0 0 0-3 3v6h4v4h12v-4h4v-6a3 3 0 0 0-3-3zm-3 11H8v-5h8zm3-7a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm-1-9H6v4h12z"/></svg>`,
   trash:`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg>`,
   signal:`<svg viewBox="0 0 34 10" fill="currentColor" aria-hidden="true"><rect x="0" y="6" width="3" height="4"/><rect x="5" y="4" width="3" height="6"/><rect x="10" y="2" width="3" height="8"/><rect x="15" y="0" width="3" height="10"/><rect x="22" y="1" width="10" height="8" rx="1.5" fill="none" stroke="currentColor"/><rect x="23.5" y="2.5" width="6" height="5"/></svg>`,
 };
@@ -1746,7 +1791,7 @@ function renderMsgs(p, chat){
     if (chat === "group" && !out) inner += `<div class="sender" style="color:${PEOPLE[m.from]?.color || "#555"}">${esc(PEOPLE[m.from]?.name || "")}</div>`;
     if (m.forwarded) inner += `<div class="fwd">${ICON.fwd} Forwarded</div>`;
     if (m.quote) { const qm = findMsg(chat, m.quote); if (qm) inner += `<div class="quote"><b>${esc(qm.from === BOT ? "KEC Purchase Desk" : qm.from === p ? "You" : PEOPLE[qm.from]?.name || "")}</b>${esc(lastPreview(qm)).slice(0,90)}</div>`; }
-    if (m.kind === "doc") inner += `<button class="doc" type="button" data-doc="${m.id}"><span class="ic">PDF</span><span class="dn"><b>${esc(m.doc.name)}</b><small>${m.doc.pages || 1} page${(m.doc.pages||1) === 1 ? "" : "s"} · PDF · tap to open</small></span></button>` + (m.text ? `<div class="txt">${waFmt(m.text)}</div>` : "");
+    if (m.kind === "doc") inner += `<button class="doc" type="button" data-doc="${m.id}"><span class="ic">PDF</span><span class="dn"><b>${esc(m.doc.name)}</b><small>${m.doc.pages || 1} page${(m.doc.pages||1) === 1 ? "" : "s"} · PDF · tap to open</small></span></button><button class="docprint" type="button" data-print="${m.id}">${ICON.printer}Print</button>` + (m.text ? `<div class="txt">${waFmt(m.text)}</div>` : "");
     else if (m.kind === "voice") inner += voiceHTML(m, out, p);
     else if (m.kind === "paper") inner += paperHTML(m.paper) + (m.text ? `<div class="txt">${waFmt(m.text)}</div>` : "");
     else if (m.kind === "image") inner += `<img class="photo-img" src="${esc(m.image)}" alt="Photo of a shop bill">` + (m.text ? `<div class="txt">${waFmt(m.text)}</div>` : "");
@@ -1773,6 +1818,7 @@ function onMsgClick(p, e){
   const chat = UI.open[p];
   if (t.dataset.btn) { const [id, i] = t.dataset.btn.split(":"); const m = findMsg(chat, +id); const b = m?.buttons?.[+i]; if (!b) return; t.classList.add("flash"); userSend(p, chat, {kind:"button", buttonId: b.id, text: b.label}); return; }
   if (t.dataset.doc) { const m = findMsg(chat, +t.dataset.doc); if (m) openDoc(m.doc); return; }
+  if (t.dataset.print) { const m = findMsg(chat, +t.dataset.print); if (m) printDoc(m.doc, p); return; }
   if (t.dataset.reply) { UI.reply[p] = {chat, id: +t.dataset.reply}; render(); $("#ph-" + p + " textarea").focus(); return; }
   if (t.dataset.fwd) { forwardToDesk(+t.dataset.fwd); return; }
   if (t.dataset.play) { playVoice(p, chat, +t.dataset.play, t); return; }
@@ -1899,7 +1945,9 @@ function nextHint(){
   const pend = S.slips.find(s => s.status === "PENDING");
   if (pend) return {p:"dad", msg:`Dad decides on ${pend.no}: yes · ${pend.lines.length > 1 ? pend.lines.length + " no" : "no"} · yes with a note · or ask a question.`, fill:{p:"dad", chat:"desk:dad", text:"Yes, check the cement rate before buying"}};
   if (open.length && !S.indents.length) { const refs = open.slice(0,2).map(i => i.ref).join(" "); return {p:"abbas", msg:"Abbas says which shop for each item.", fill:{p:"abbas", chat:"desk:abbas", text:`${refs} Om Traders` + (open[2] ? `\n${open[2].ref} Hira Metals` : "")}}; }
-  const unprinted = S.indents.find(i => !i.printed); if (unprinted) return {p:"krishna", msg:"Krishna prints the indents, hands them to Abbas and taps Printed."};
+  const unprinted = S.indents.find(i => !i.printed);
+  if (unprinted) { const pm = [...S.chats["desk:krishna"]].reverse().find(m => m.kind === "doc" && m.doc.type === "print" && m.doc.slipId === unprinted.slipId);
+    return {p:"krishna", msg:"Krishna prints the indents on the office printer, hands them to Abbas and taps Printed.", act: pm ? {label:"Print the indents", run: () => printDoc(pm.doc, "krishna")} : null}; }
   const unbilled = S.indents.find(i => !S.bills.some(b => b.status === "RECORDED" && b.indent === i.no));
   if (unbilled) return {p:"krishna", msg:`Abbas buys at ${unbilled.vendor}. Krishna uploads the shop's challan or bill (📎).`, act:{label:"Upload a challan", run: () => { UI.tab = "krishna"; sendPaper("krishna", unbilled, "challan"); }}};
   const notSent = S.slips.filter(s => ["APPROVED","PARTIAL"].includes(s.status)).flatMap(s => s.lines.filter(l => l.status === "APPROVED" && !dispatchOf(l)));
@@ -2075,6 +2123,7 @@ async function initCaps(){
       setStatus("mic", "on", "Voice: speak into the mic"); }
     else setStatus("mic", "off", "Voice: type your voice notes (mic needs Chrome or the desktop app)"); });
   use("tts").then(t => { CAP.tts = t; });
+  use("downloads").then(dl => { CAP.downloads = dl; });
   use("user").then(async u => { CAP.user = u; if (u) { try { CAP.uid = await u.id(); } catch (e) {} } });
   use("db").then(db => { CAP.db = db; setStatus("log", db ? "on" : "off", db ? "Demo log: on — each run is saved for Claude" : "Demo log: not saving in this view (sign in)"); });
 }
@@ -2091,6 +2140,9 @@ function boot(data){
   $("#btnReset").addEventListener("click", () => startOver($("#scenario").value));
   $("#btnNote").addEventListener("click", saveNote);
   $("#mClose").addEventListener("click", () => $("#modal").hidden = true);
+  $("#mPrint").innerHTML = ICON.printer + "Print";
+  $("#mPrint").addEventListener("click", () => { if (openDocRef) printDoc(openDocRef); });
+  const ds = document.createElement("style"); ds.id = "docCss"; ds.textContent = DOC_CSS; document.head.appendChild(ds);
   $("#modal").addEventListener("click", e => { if (e.target.id === "modal") $("#modal").hidden = true; });
   document.addEventListener("keydown", e => { if (e.key === "Escape") { $("#modal").hidden = true; if (UI.sheet) { const p = UI.sheet; UI.sheet = null; renderSheet(p); } } });
   window.matchMedia("(max-width:680px)").addEventListener?.("change", render);
