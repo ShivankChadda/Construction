@@ -288,3 +288,11 @@ def test_an_old_confirm_button_does_not_act_on_another_slip(chat):
     assert [store.slip_by_number(chat.db, n).status for n in (1, 2)] == ["PENDING", "PENDING"]
     chat.tap("boss", "✅ Approve + note")
     assert store.slip_by_number(chat.db, 2).decision_remark == "haan, sand aaj hi bhejna"
+
+
+def test_shop_names_ending_in_rs_are_not_cut(chat):
+    """'Om Traders' / 'Sagar Hardware Stores': the trailing 'rs' is not read as Rs. (rupees)."""
+    chat.requisition("chandra", "cement 50 bags\nsand 3 truck")
+    chat.say("abbas", "N1 Sagar Hardware Stores\nN2 Om Traders rs 420")
+    slip = store.slip_by_number(chat.db, 1)
+    assert [(l.vendor, l.rate) for l in slip.lines] == [("Sagar Hardware Stores", 0), ("Om Traders", 420)]

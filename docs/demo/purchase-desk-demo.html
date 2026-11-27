@@ -1,0 +1,2101 @@
+<title>KEC Purchase Desk Demo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Kalam:wght@400;700&display=swap">
+<style>
+/* Layout: a workflow rail across the top, four WhatsApp phones side by side (2x2 on tablets, one at a time
+   with tabs on phones), then the live watch and records. One deliberate look: cream page, WhatsApp-green phones. */
+:root{
+  --cream:#F6F0E1; --cream-2:#EEE5D0; --paper:#FFFCF4; --ink:#2A251D; --muted:#76695A; --line:#DFD3BA;
+  --wa:#008069; --wa-deep:#075E54; --wa-bg:#EFE7DB; --wa-out:#D9FDD3; --wa-in:#FFFFFF; --wa-tick:#53BDEB; --wa-meta:#667781;
+  --ok:#2E7D4F; --ok-bg:#E3F1E6; --warn:#A35F00; --warn-bg:#FBEBD0; --bad:#B3261E; --bad-bg:#F8DEDA; --accent:#0B6E5F;
+  --f-head:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --f-hand:"Kalam","Segoe Print","Comic Sans MS",cursive;
+  --f-wa:"Segoe UI","Helvetica Neue",Helvetica,Roboto,"Noto Sans",Arial,sans-serif;
+  color-scheme: light;
+}
+html,body{background:var(--cream);color:var(--ink)}
+body{font-family:var(--f-body);font-size:14px;line-height:1.45}
+*{box-sizing:border-box}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px;max-width:1500px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+
+/* ---- header ---- */
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between}
+.brand{min-width:0;flex:1 1 360px}
+.eyebrow{font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:var(--f-head);font-weight:800;font-size:clamp(24px,3.2vw,34px);line-height:1.05;margin:4px 0 6px;letter-spacing:-.01em;text-wrap:balance}
+.brand p{margin:0;color:var(--muted);max-width:68ch}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.controls label{font-size:12px;color:var(--muted)}
+select,.btn{border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:7px 11px;font-size:13px}
+.btn{font-weight:600}
+.btn.primary{background:var(--wa-deep);border-color:var(--wa-deep);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.status{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);width:100%}
+.status b{color:var(--ink);font-weight:600}
+.pill{display:inline-flex;align-items:center;gap:5px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--muted);display:inline-block}
+.dot.on{background:var(--ok)} .dot.off{background:#B9AE9B} .dot.err{background:var(--bad)}
+
+/* ---- workflow rail ---- */
+.rail-wrap{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px 14px 12px}
+.rail-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.rail-head h2{font-family:var(--f-head);font-size:15px;margin:0;font-weight:700}
+.rail-head .where{font-size:12px;color:var(--muted)}
+.rail-scroll{overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px}
+.rail{display:flex;gap:0;min-width:max-content}
+.node{scroll-snap-align:start;position:relative;width:114px;padding:0 7px;display:flex;flex-direction:column;gap:4px}
+.node .num{display:flex;align-items:center;gap:6px}
+.node .num i{font-style:normal;font-family:var(--f-mono);font-size:11px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--line);background:var(--paper);color:var(--muted);flex:none;position:relative;z-index:1}
+.node .num::after{content:"";height:2px;background:var(--line);flex:1;margin-right:-16px}
+.node:last-child .num::after{display:none}
+.node.done .num i{background:var(--wa);border-color:var(--wa);color:#fff}
+.node.done .num::after{background:var(--wa)}
+.node.now .num i{border-color:var(--wa);color:var(--wa);box-shadow:0 0 0 4px rgba(0,128,105,.15);animation:pulse 1.6s ease-in-out infinite}
+.node.alert .num i{background:var(--warn);border-color:var(--warn);color:#fff}
+@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(0,128,105,.05)}}
+.node .t{font-weight:600;font-size:12.5px;line-height:1.25}
+.node .w{font-size:11px;color:var(--muted)}
+.node .r{font-family:var(--f-mono);font-size:10.5px;color:var(--accent);min-height:14px;overflow-wrap:anywhere}
+.node.alert .r{color:var(--warn)}
+.node.print-anim .num i{animation:printing .5s ease-in-out 3}
+@keyframes printing{50%{transform:translateY(-3px)}}
+.next{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:13px}
+.next .lbl{font-family:var(--f-mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.next .msg{min-width:0;flex:1 1 280px}
+.chip{border:1px solid var(--wa);color:var(--wa-deep);background:transparent;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}
+
+/* ---- phone tabs (narrow screens) ---- */
+.tabs{display:none;gap:6px;position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--cream);padding-block:6px}
+.tabs button{flex:1;border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:7px 4px;font-size:12px;font-weight:600;position:relative}
+.tabs button[aria-selected="true"]{background:var(--wa-deep);color:#fff;border-color:var(--wa-deep)}
+.tabs .badge{position:absolute;top:-6px;right:-4px}
+
+/* ---- phones ---- */
+.phones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+@media (max-width:1240px){.phones{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:680px){
+  .phones{grid-template-columns:1fr}
+  .tabs{display:flex}
+  .phone:not(.active){display:none}
+}
+.phone{min-width:0;display:flex;flex-direction:column;gap:8px}
+.ph-label{display:flex;flex-direction:column;gap:1px;min-height:38px}
+.ph-label .role{font-family:var(--f-head);font-weight:700;font-size:15px}
+.ph-label .who{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.device{background:#1D1B18;border-radius:30px;padding:8px;box-shadow:0 10px 30px -14px rgba(60,40,10,.45)}
+.screen{background:var(--wa-bg);border-radius:23px;overflow:hidden;height:640px;display:flex;flex-direction:column;position:relative;font-family:var(--f-wa)}
+@media (max-width:680px){.screen{height:min(680px,calc(100vh - 150px));min-height:480px}}
+.sbar{display:flex;justify-content:space-between;align-items:center;padding:6px 16px 4px;background:var(--wa-deep);color:#fff;font-size:11px;font-weight:600}
+.sbar svg{width:34px;height:10px}
+.listview,.chatview{display:flex;flex-direction:column;flex:1;min-height:0}
+.listview[hidden],.chatview[hidden]{display:none!important}
+.lhead{background:var(--wa-deep);color:#fff;padding:10px 14px 12px;font-weight:700;font-size:18px;display:flex;justify-content:space-between;align-items:center}
+.lhead small{font-weight:400;font-size:11px;opacity:.85}
+.lrows{background:#fff;flex:1;overflow-y:auto}
+.lrow{display:flex;gap:10px;align-items:center;padding:10px 14px;border:0;border-bottom:1px solid #EEE;width:100%;text-align:left;background:#fff}
+.lrow:hover{background:#F5F6F6}
+.lrow .lt{flex:1;min-width:0}
+.lrow .ln{display:flex;justify-content:space-between;gap:6px;font-weight:600;font-size:14.5px}
+.lrow .ln span:last-child{font-weight:400;font-size:11px;color:var(--wa-meta)}
+.lrow .lp{display:flex;justify-content:space-between;gap:6px;font-size:12.5px;color:var(--wa-meta)}
+.lrow .lp span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{background:#25D366;color:#fff;border-radius:999px;font-size:10.5px;font-weight:700;min-width:18px;height:18px;padding:0 5px;display:inline-grid;place-items:center}
+.avatar{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff;flex:none}
+.av-group{background:#8D6E63}.av-bot{background:#0B6E5F}
+.chead{background:var(--wa-deep);color:#fff;display:flex;align-items:center;gap:8px;padding:6px 10px}
+.chead .back{background:none;border:0;color:#fff;padding:4px 2px;display:grid;place-items:center}
+.chead .back[hidden]{display:none}
+.chead .ct{min-width:0;flex:1;line-height:1.2}
+.chead .ct b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chead .ct small{display:block;font-size:11.5px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chead .ct small.typing{color:#B9F6CA;opacity:1}
+.msgs{flex:1;overflow-y:auto;padding:10px 10px 6px;display:flex;flex-direction:column;gap:3px;
+  background-color:var(--wa-bg);background-image:radial-gradient(rgba(110,90,60,.07) 1px,transparent 1.5px),radial-gradient(rgba(110,90,60,.05) 1px,transparent 1.5px);background-size:18px 18px,18px 18px;background-position:0 0,9px 9px}
+.day{align-self:center;background:#E1F2FB;color:#54656F;font-size:11.5px;border-radius:7px;padding:3px 9px;margin:4px 0 6px;box-shadow:0 1px .5px rgba(0,0,0,.08)}
+.sys{align-self:center;background:#FFF5C4;color:#54656F;font-size:11.5px;border-radius:7px;padding:4px 10px;margin:4px 6px;text-align:center;max-width:90%}
+.row{display:flex;align-items:flex-end;gap:4px;max-width:100%}
+.row.out{justify-content:flex-end}
+.row.gap{margin-top:6px}
+.bub{position:relative;max-width:86%;min-width:64px;padding:6px 8px 5px;border-radius:8px;font-size:13.5px;line-height:1.38;box-shadow:0 1px .5px rgba(11,20,26,.13);overflow-wrap:anywhere;word-break:normal}
+.in .bub{background:var(--wa-in);border-top-left-radius:2px}
+.out .bub{background:var(--wa-out);border-top-right-radius:2px}
+.bub .sender{font-size:12.5px;font-weight:600;margin-bottom:1px}
+.bub .fwd{font-size:11.5px;color:var(--wa-meta);font-style:italic;display:flex;gap:3px;align-items:center;margin-bottom:2px}
+.bub .meta{float:right;margin:6px 0 -3px 10px;font-size:10.5px;color:var(--wa-meta);display:inline-flex;gap:3px;align-items:center;line-height:1}
+.bub .meta svg{width:16px;height:11px}
+.bub .quote{background:rgba(11,20,26,.05);border-left:4px solid var(--wa);border-radius:5px;padding:4px 7px;margin-bottom:4px;font-size:12px;color:var(--wa-meta);max-height:58px;overflow:hidden}
+.bub .quote b{display:block;color:var(--wa);font-size:12px}
+.bub .txt{white-space:normal}
+.btns{display:flex;flex-direction:column;margin:6px -8px -5px;border-top:1px solid #E9EDEF}
+.btns button{border:0;background:none;color:#027EB5;font-weight:500;font-size:13.5px;padding:8px 6px;border-bottom:1px solid #E9EDEF;display:flex;justify-content:center;gap:6px;align-items:center}
+.btns button:last-child{border-bottom:0}
+.btns button:hover{background:#F5F6F6}
+.btns button.flash{background:#D9FDD3}
+.act{opacity:0;border:0;background:rgba(255,255,255,.9);border-radius:50%;width:26px;height:26px;display:grid;place-items:center;box-shadow:0 1px 2px rgba(0,0,0,.15);flex:none;color:#54656F;transition:opacity .15s}
+.row:hover .act,.act:focus-visible,.act.always{opacity:1}
+@media (hover:none){.act{opacity:.9}}
+.act svg{width:15px;height:15px}
+.fwd-btn{opacity:1;border:1px solid #CFD8D3;background:#fff;color:var(--wa-deep);width:auto;height:auto;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:600;display:inline-flex;gap:4px;align-items:center}
+.fwd-btn.done{color:var(--wa-meta);border-color:transparent;background:transparent}
+.doc{display:flex;gap:9px;align-items:center;background:rgba(11,20,26,.04);border-radius:6px;padding:8px;border:0;width:100%;text-align:left;margin-bottom:3px}
+.doc .ic{width:32px;height:38px;border-radius:3px;background:#E5484D;color:#fff;font-size:9px;font-weight:700;display:grid;place-items:end center;padding-bottom:5px;flex:none;position:relative}
+.doc .ic::before{content:"";position:absolute;top:0;right:0;border-left:9px solid rgba(255,255,255,.35);border-bottom:9px solid transparent;border-top:0}
+.doc .dn{min-width:0;flex:1}
+.doc .dn b{display:block;font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.doc .dn small{font-size:11px;color:var(--wa-meta)}
+.voice{display:flex;align-items:center;gap:8px;min-width:200px;padding:2px 0}
+.voice .play{width:30px;height:30px;border-radius:50%;border:0;background:transparent;color:#54656F;display:grid;place-items:center;flex:none}
+.voice .play svg{width:22px;height:22px}
+.voice .wave{flex:1;display:flex;align-items:center;gap:2px;height:26px;position:relative}
+.voice .wave span{width:3px;border-radius:2px;background:#B4BEC4;flex:none}
+.voice .wave span.p{background:#34B7F1}
+.out .voice .wave span{background:#9DBFA5}
+.out .voice .wave span.p{background:#1F8F55}
+.voice .vav{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none;position:relative}
+.voice .vav::after{content:"";position:absolute;right:-3px;bottom:-2px;width:14px;height:14px;border-radius:50%;background:#25D366 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Cpath d='M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z'/%3E%3C/svg%3E") center/9px no-repeat;border:1.5px solid #fff}
+.vmeta{display:flex;justify-content:space-between;font-size:10.5px;color:var(--wa-meta);margin-top:1px;padding-left:38px}
+.vtx{font-size:12px;color:#3B4A54;border-top:1px dashed #D6DDD9;margin-top:5px;padding-top:4px}
+.vtx summary{cursor:pointer;color:#027EB5;font-size:11.5px;list-style:none}
+.vtx summary::-webkit-details-marker{display:none}
+.paper{font-family:var(--f-hand);background:#FFFDF2;border:1px solid #E6DDBE;border-radius:3px;padding:9px 11px 10px;transform:rotate(-1.1deg);box-shadow:0 3px 6px -3px rgba(80,60,20,.35);margin:2px 0 4px;color:#2E3A59;font-size:13.5px;line-height:1.3;background-image:repeating-linear-gradient(transparent 0 18px,rgba(70,110,170,.12) 18px 19px)}
+.paper .ph{font-weight:700;font-size:15px;text-align:center;border-bottom:1.5px solid #2E3A59;padding-bottom:2px;margin-bottom:4px}
+.paper .pk{display:flex;justify-content:space-between;font-size:12px}
+.paper table{width:100%;border-collapse:collapse;margin-top:3px}
+.paper td{padding:1px 2px;vertical-align:top}
+.paper td.n{text-align:right;white-space:nowrap}
+.paper .ptot{border-top:1px solid #2E3A59;margin-top:3px;padding-top:2px;text-align:right;font-weight:700}
+.photo-img{display:block;max-width:100%;border-radius:5px;margin-bottom:3px}
+.typing-b{display:inline-flex;gap:3px;padding:4px 2px}
+.typing-b i{width:6px;height:6px;border-radius:50%;background:#9AA5AB;animation:blink 1.2s infinite}
+.typing-b i:nth-child(2){animation-delay:.2s}.typing-b i:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.typing-b i,.node.now .num i{animation:none}}
+
+/* composer */
+.replybar{display:flex;align-items:center;gap:6px;background:#F0F2F5;padding:6px 8px 0}
+.replybar[hidden]{display:none}
+.replybar .rq{flex:1;min-width:0;background:#fff;border-left:4px solid var(--wa);border-radius:6px;padding:4px 8px;font-size:12px;color:var(--wa-meta);max-height:48px;overflow:hidden}
+.replybar .rq b{color:var(--wa);display:block}
+.replybar button{border:0;background:none;font-size:18px;color:#54656F;padding:2px 6px}
+.composer{display:flex;align-items:flex-end;gap:6px;padding:6px 7px 8px;background:#F0F2F5}
+.composer[hidden]{display:none}
+.inbox{flex:1;min-width:0;display:flex;align-items:flex-end;background:#fff;border-radius:22px;padding:3px 6px 3px 12px;gap:2px}
+.inbox textarea{flex:1;min-width:0;border:0;outline:0;resize:none;background:transparent;font-family:var(--f-wa);font-size:14px;line-height:1.35;padding:7px 0;max-height:110px}
+.ib{border:0;background:none;color:#54656F;width:32px;height:34px;display:grid;place-items:center;flex:none}
+.ib svg{width:21px;height:21px}
+.ib[hidden]{display:none}
+.sendbtn{width:44px;height:44px;border-radius:50%;border:0;background:var(--wa);color:#fff;display:grid;place-items:center;flex:none}
+.sendbtn svg{width:21px;height:21px}
+.recbar{display:flex;align-items:center;gap:8px;padding:8px 8px 9px;background:#F0F2F5}
+.recbar[hidden]{display:none}
+.recbar .rdel{border:0;background:none;color:#54656F;padding:6px}
+.recbar .rdel svg{width:20px;height:20px}
+.recbar .rmid{flex:1;min-width:0;background:#fff;border-radius:22px;padding:7px 12px;display:flex;flex-direction:column;gap:2px}
+.recbar .rtop{display:flex;align-items:center;gap:8px;font-size:13px;color:#3B4A54}
+.recbar .rdot{width:9px;height:9px;border-radius:50%;background:#E53935;animation:blink 1s infinite}
+.recbar .rlive{font-size:12px;color:var(--wa-meta);min-height:16px;overflow-wrap:anywhere}
+.recbar .rlive input{width:100%;border:0;border-bottom:1px solid #D6DDD9;outline:0;font-size:13px;padding:3px 0;background:transparent}
+.sheet{position:absolute;left:8px;right:8px;bottom:62px;background:#fff;border-radius:14px;box-shadow:0 8px 28px -6px rgba(0,0,0,.35);padding:10px;max-height:62%;overflow-y:auto;z-index:4;font-family:var(--f-body)}
+.sheet[hidden]{display:none}
+.sheet h4{margin:4px 4px 6px;font-size:12px;font-family:var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.sheet .grp{margin-bottom:8px}
+.sheet .grp > b{display:block;font-size:12.5px;margin:6px 4px 4px}
+.sheet .opts{display:flex;flex-wrap:wrap;gap:6px}
+.sheet .opts button{border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:6px 9px;font-size:12px;text-align:left}
+.sheet .opts button:hover{border-color:var(--wa)}
+.sheet .note{font-size:12px;color:var(--muted);margin:4px}
+.sheet .close{float:right;border:0;background:none;font-size:18px;color:var(--muted)}
+.sheet label.file{display:inline-flex;gap:6px;align-items:center;border:1px dashed var(--wa);color:var(--wa-deep);border-radius:8px;padding:6px 9px;font-size:12px;font-weight:600;cursor:pointer}
+.sheet input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+
+/* ---- lower panels ---- */
+.lower{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+@media (max-width:980px){.lower{grid-template-columns:1fr}}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+.panel h2{font-family:var(--f-head);font-size:15px;margin:0 0 4px;font-weight:700}
+.panel .sub{font-size:12px;color:var(--muted);margin:0 0 10px}
+.watch{max-height:460px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.wrow{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;border-bottom:1px solid var(--cream-2);padding-bottom:6px}
+.wrow time{font-family:var(--f-mono);font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.wrow .wh{font-weight:600}
+.wrow .wb{color:#4A4135;white-space:pre-wrap;overflow-wrap:anywhere;max-height:84px;overflow:hidden}
+.who-eng{color:#6A3FB5}.who-abbas{color:#0B6E5F}.who-krishna{color:#9A5B00}.who-dad{color:#B3261E}.who-bot{color:#2B5D8C}
+.recs{display:flex;flex-direction:column;gap:10px;font-size:12.5px}
+.recs h3{font-size:12px;font-family:var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 4px;font-weight:500}
+.recs ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.recs li{display:flex;gap:8px;justify-content:space-between;border-bottom:1px dotted var(--line);padding-bottom:3px}
+.recs li span:first-child{font-family:var(--f-mono);font-size:12px}
+.recs li span:last-child{color:var(--muted);text-align:right}
+.tag{font-size:10.5px;font-weight:700;border-radius:4px;padding:1px 5px}
+.tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.warn{background:var(--warn-bg);color:var(--warn)}.tag.bad{background:var(--bad-bg);color:var(--bad)}
+.notebox{display:flex;flex-direction:column;gap:8px;margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}
+.notebox textarea{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px;min-height:70px;resize:vertical}
+.notebox .row2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.notebox small{color:var(--muted)}
+.howto{font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 16px;margin:0}
+.howto b{color:var(--ink);font-weight:600}
+
+/* ---- document modal ---- */
+.modal{position:fixed;inset:0;background:rgba(40,30,15,.45);z-index:20;display:grid;place-items:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.modal[hidden]{display:none}
+.mcard{background:#fff;border-radius:6px;max-width:720px;width:100%;max-height:100%;overflow:auto;box-shadow:0 20px 50px -10px rgba(0,0,0,.4);position:relative}
+.mbar{position:sticky;top:0;background:#3C4043;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:13px;z-index:1}
+.mbar button{border:0;background:none;color:#fff;font-size:20px;line-height:1}
+.pdf{padding:26px 28px 30px;font-family:var(--f-body);color:#1F2933;font-size:12.5px;position:relative;overflow-x:auto}
+.pdf .ph{display:flex;justify-content:space-between;gap:16px;border-bottom:2px solid #1F2933;padding-bottom:8px;margin-bottom:12px;flex-wrap:wrap}
+.pdf .co b{font-family:var(--f-head);font-size:18px;display:block}
+.pdf .co small{color:#6B7280}
+.pdf .dt{text-align:right}
+.pdf .dt b{font-family:var(--f-head);font-size:16px;display:block;letter-spacing:.02em}
+.pdf .dt span{font-family:var(--f-mono);font-size:12px}
+.pdf .banner{color:#fff;font-weight:700;text-align:center;padding:6px;border-radius:2px;margin:6px 0 12px;font-size:12px;letter-spacing:.04em}
+.pdf table{width:100%;border-collapse:collapse;margin:6px 0 10px;min-width:440px}
+.pdf th{text-align:left;border-bottom:1.5px solid #1F2933;padding:4px;font-size:11.5px}
+.pdf td{padding:4px;border-bottom:1px solid #EEE;vertical-align:top}
+.pdf td.n,.pdf th.n{text-align:right;font-variant-numeric:tabular-nums}
+.pdf h3{font-family:var(--f-head);font-size:13px;margin:12px 0 2px}
+.pdf .flag{color:var(--warn);font-size:11px}
+.pdf .sig{border:1.5px solid #1E3A8A;padding:10px 12px;display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.pdf .sig .nm{font-family:"Times New Roman",Times,serif;font-style:italic;font-weight:700;font-size:22px;color:#1E3A8A}
+.pdf .stamp{width:84px;height:84px;border-radius:50%;border:2.5px solid #1E3A8A;color:#1E3A8A;display:grid;place-items:center;text-align:center;font-weight:800;font-size:22px;transform:rotate(-12deg);flex:none;line-height:1}
+.pdf .stamp small{display:block;font-size:8px;font-weight:700;letter-spacing:.08em}
+.pdf .qr{width:72px;height:72px;flex:none}
+.pdf .notebx{border:1px solid var(--warn);padding:6px 9px;margin:8px 0;font-size:12px}
+.pdf .wm{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-family:var(--f-head);font-weight:800;font-size:64px;color:rgba(179,38,30,.12);transform:rotate(-24deg)}
+.pdf .printed{position:absolute;top:70px;right:30px;border:3px solid #2E7D4F;color:#2E7D4F;font-family:var(--f-head);font-weight:800;padding:4px 12px;transform:rotate(8deg);font-size:16px;letter-spacing:.1em;background:rgba(255,255,255,.85)}
+.pdf .pgbreak{border-top:2px dashed #CCC;margin:24px -28px;position:relative}
+.pdf .pgbreak span{position:absolute;top:-9px;left:50%;transform:translateX(-50%);background:#fff;padding:0 8px;font-size:10px;color:#999;font-family:var(--f-mono)}
+.toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#2A251D;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;z-index:30;max-width:calc(100% - 32px);box-shadow:0 8px 20px -6px rgba(0,0,0,.4)}
+.toast[hidden]{display:none}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="eyebrow">Kailash Engineering Company · Live demo</div>
+      <h1>KEC Purchase Desk</h1>
+      <p>Four phones, one bot. The engineer posts in Kailash Material, Abbas forwards to the Purchase Desk, Dad approves, Krishna prints and uploads bills. Type anything, send voice notes, try any path.</p>
+    </div>
+    <div class="controls">
+      <label for="scenario">Scenario</label>
+      <select id="scenario"></select>
+      <button class="btn primary" id="btnStep" type="button">Play next step</button>
+      <button class="btn" id="btnAuto" type="button">Play to the end</button>
+      <button class="btn" id="btnReset" type="button">Start over</button>
+    </div>
+    <div class="status">
+      <span class="pill">Demo clock <b id="simClock">Day 1 · 9:00 AM</b></span>
+      <span class="pill"><i class="dot off" id="aiDot"></i><span id="aiStatus">Claude reading: connecting…</span></span>
+      <span class="pill"><i class="dot off" id="micDot"></i><span id="micStatus">Voice: connecting…</span></span>
+      <span class="pill"><i class="dot off" id="logDot"></i><span id="logStatus">Demo log: connecting…</span></span>
+    </div>
+  </header>
+
+  <section class="rail-wrap" aria-labelledby="railTitle">
+    <div class="rail-head"><h2 id="railTitle">The workflow</h2><span class="where" id="railWhere"></span></div>
+    <div class="rail-scroll" id="railScroll"><div class="rail" id="rail"></div></div>
+    <div class="next" id="next"></div>
+  </section>
+
+  <p class="howto"><span><b>Forward:</b> in Abbas's phone, tap ↪ beside a group post.</span><span><b>Reply:</b> tap ↩ beside any message to quote it.</span><span><b>Voice:</b> with the box empty, tap the mic.</span><span><b>Bills:</b> tap 📎 in Krishna's or Abbas's phone.</span><span><b>PDFs:</b> tap any document to open it.</span></p>
+
+  <nav class="tabs" id="tabs" aria-label="Phones"></nav>
+  <section class="phones" id="phones" aria-label="WhatsApp phones"></section>
+
+  <section class="lower">
+    <div class="panel">
+      <h2>Live watch</h2>
+      <p class="sub">Every message to and from the Purchase Desk, as Shivank sees it. Saved to the demo log so Claude can review the run.</p>
+      <div class="watch" id="watch" role="log" aria-live="polite"></div>
+    </div>
+    <div class="panel">
+      <h2>Records</h2>
+      <p class="sub">What the bot has on file right now.</p>
+      <div class="recs" id="records"></div>
+      <div class="notebox">
+        <label for="noteText"><b>Note for Claude</b> — what felt wrong or slow in this run?</label>
+        <textarea id="noteText" placeholder="e.g. Dad wanted to change the shop for line 2 while approving."></textarea>
+        <div class="row2"><button class="btn primary" id="btnNote" type="button">Save note</button><small id="noteStatus">Saved with this run's messages.</small></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="mcard"><div class="mbar"><span id="mTitle">Document</span><button type="button" id="mClose" aria-label="Close">×</button></div><div id="mBody"></div></div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+"use strict";
+// =====================================================================================================
+// Constants
+// =====================================================================================================
+const SITES = [
+  {code:"NIC", name:"Nicobar", letter:"N", aliases:["nicobar","car nicobar","c/n","carnic"]},
+  {code:"KAM", name:"Kamorta", letter:"K", aliases:["kamorta","komoota","kamorata"]},
+  {code:"DIG", name:"Diglipur", letter:"D", aliases:["diglipur","digli"]},
+];
+const PEOPLE = {
+  eng:{name:"Vijay", role:"Site engineer", color:"#6A3FB5", av:"V"},
+  abbas:{name:"Abbas", role:"Logistics head", color:"#0B6E5F", av:"A"},
+  krishna:{name:"Krishna", role:"Accountant", color:"#9A5B00", av:"K"},
+  dad:{name:"Dad", role:"Approver", color:"#B3261E", av:"D"},
+};
+const PHONES = [
+  {key:"eng", title:"Site engineer", who:"Vijay · plays Nicobar, Kamorta and Diglipur", chats:["group","desk:eng"]},
+  {key:"abbas", title:"Logistics head", who:"Abbas · forwards, picks shops, dispatches", chats:["group","desk:abbas"]},
+  {key:"krishna", title:"Accountant", who:"Krishna · prints indents, uploads bills", chats:["desk:krishna"]},
+  {key:"dad", title:"My father", who:"Dad · approves purchase slips", chats:["desk:dad"]},
+];
+const BOT = "bot";
+const KNOWN_VENDORS0 = [{name:"Om Traders", aliases:["om","ome","om trader","ome trader","ome traders"]},
+                        {name:"Hira Metals", aliases:["hira","hera","heera","hera metals","heera metals"]}];
+// Last rates paid (from earlier bills / Zoho) — so the approver sees "last ₹395 (Om Traders, 10 Oct)".
+const RATES0 = [
+  {name:"Cement OPC 53", unit:"bag", rate:395, vendor:"Om Traders", date:"10 Oct"},
+  {name:"TMT 12mm", unit:"mt", rate:62000, vendor:"Hira Metals", date:"2 Oct"},
+  {name:"River sand", unit:"truck", rate:9000, vendor:"Om Traders", date:"28 Sep"},
+  {name:"Bricks", unit:"nos", rate:8.5, vendor:"Om Traders", date:"5 Oct"},
+  {name:"Binding wire", unit:"kg", rate:92, vendor:"Hira Metals", date:"2 Oct"},
+  {name:"Welding goggles", unit:"nos", rate:110, vendor:"Om Traders", date:"20 Sep"},
+  {name:"Gitti 20mm", unit:"brass", rate:4200, vendor:"Om Traders", date:"1 Oct"},
+];
+const PRICE_ALERT = 0.05;
+const UNIT_ALIASES = {bag:"bag",bags:"bag",bori:"bag",boriya:"bag",katta:"bag",kattas:"bag",
+  nos:"nos",no:"nos",number:"nos",numbers:"nos",pcs:"nos",pc:"nos",piece:"nos",pieces:"nos",
+  kg:"kg",kgs:"kg",kilo:"kg",kilos:"kg",kilogram:"kg",kilograms:"kg",
+  mt:"mt",ton:"mt",tons:"mt",tonne:"mt",tonnes:"mt",
+  truck:"truck",trucks:"truck",gaadi:"truck",gadi:"truck",trip:"truck",trips:"truck",load:"truck",loads:"truck",
+  brass:"brass",sheet:"sheet",sheets:"sheet",litre:"litre",litres:"litre",liter:"litre",liters:"litre",ltr:"litre",
+  m:"m",mtr:"m",metre:"m",meter:"m",metres:"m",meters:"m",ft:"ft",feet:"ft",foot:"ft",
+  box:"box",boxes:"box",roll:"roll",rolls:"roll",packet:"packet",packets:"packet",pkt:"packet",
+  pair:"pair",pairs:"pair",set:"set",sets:"set",length:"length",lengths:"length",bundle:"bundle",bundles:"bundle",
+  drum:"drum",drums:"drum",cft:"cft",sqft:"sqft",coil:"coil",coils:"coil",can:"can",cans:"can",bucket:"bucket",buckets:"bucket"};
+const UNIT_RE = Object.keys(UNIT_ALIASES).sort((a,b)=>b.length-a.length).map(u=>u.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|");
+const FILLER = new Set(["chahiye","chaiye","chahie","required","require","needed","please","pls","send","bhejo","bhejna","ke","liye","ki","ka","jaldi","urgent","need","needs","for","site","requirement","requirements","material"]);
+const UPDATE_RE = /^(update|updates|recompile|compile|merge|update (?:slips?|list))[.!]?$/i;
+const RECON_RE = /^(match|check|recon|reconcile|hisab|status)\b/i;
+const DELIVERY_RE = /^\s*(dispatch(?:ed)?|shipped|sent|loaded|deliver(?:y|ed)?|delivery slip)\b/i;
+const DISPATCH_POST_RE = /\b(handed over|loaded in|departed|by hand)\b/i;
+
+// =====================================================================================================
+// State
+// =====================================================================================================
+const clone = o => JSON.parse(JSON.stringify(o));
+const newSid = () => "run-" + new Date().toISOString().slice(0,16).replace(/[-:T]/g,"") + "-" + Math.random().toString(36).slice(2,7);
+function freshState(scenario){
+  return {
+    v:1, sid:newSid(), scenario:scenario||"free", step:0, t:9*60,
+    seq:{msg:0, req:{NIC:0,KAM:0,DIG:0}, ref:{NIC:0,KAM:0,DIG:0}, slip:0, bill:0, dsp:0, stash:0, line:0, item:0},
+    chats:{group:[], "desk:eng":[], "desk:abbas":[], "desk:krishna":[], "desk:dad":[]},
+    unread:{}, reqs:[], slips:[], indents:[], bills:[], dsps:[], conv:{}, stash:{}, stock:{},
+    rates:clone(RATES0), known:["Om Traders","Hira Metals"], recon:{}, updated:false, printedAnim:0,
+  };
+}
+let S = freshState();
+const UI = {open:{eng:"group", abbas:"group", krishna:"desk:krishna", dad:"desk:dad"}, tab:"eng", reply:{}, typing:{}, sheet:null, busy:false};
+const CAP = {db:null, sample:null, images:false, imageTypes:[], dict:null, tts:null, user:null, uid:null};
+
+// =====================================================================================================
+// Small helpers
+// =====================================================================================================
+const $ = (s, el=document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function waFmt(s){
+  let h = esc(s);
+  h = h.replace(/\*([^*\n]+)\*/g, "<b>$1</b>");
+  h = h.replace(/(^|[\s(>])_([^_\n]+)_(?=$|[\s).,!?:<])/g, "$1<i>$2</i>");
+  h = h.replace(/~([^~\n]+)~/g, "<s>$1</s>");
+  return h.replace(/\n/g, "<br>");
+}
+const q = n => String(Math.round(n*1000)/1000);
+const inr = n => "₹" + Number(n||0).toLocaleString("en-IN", {maximumFractionDigits:2});
+const pad = (n, w=4) => String(n).padStart(w, "0");
+function clockStr(t){ const m=((t%1440)+1440)%1440; let h=Math.floor(m/60), mi=m%60; const ap=h>=12?"PM":"AM"; return `${h%12||12}:${pad(mi,2)} ${ap}`; }
+function dayOf(t){ return Math.floor(t/1440)+1; }
+function whenStr(t){ return (dayOf(t)===dayOf(S.t) ? "" : `Day ${dayOf(t)} `) + clockStr(t); }
+const site = code => SITES.find(s => s.code === code);
+const siteName = code => site(code)?.name || code;
+function cap1(s){ s = s.trim(); return s ? s[0].toUpperCase() + s.slice(1) : s; }
+const nItems = n => `${n} item${n===1?"":"s"}`;
+function slipNum(text){ const m = /\bps[\s\-#/]*0*(\d{1,6})\b/i.exec(text); return m ? +m[1] : null; }
+const stripSlip = text => text.replace(/\bps[\s\-#/]*0*\d{1,6}\b/ig, " ").trim();
+const slipByNum = n => S.slips.find(s => s.no === `PS-${pad(n)}`);
+const getSlip = id => S.slips.find(s => s.id === id);
+const allItems = () => S.reqs.flatMap(r => r.items.map(it => ({...it, req:r})));
+const itemByRef = ref => { for (const r of S.reqs) for (const it of r.items) if (it.ref && it.ref.toUpperCase() === ref.toUpperCase()) return {it, req:r}; return null; };
+function normUnit(u){ return UNIT_ALIASES[String(u||"").toLowerCase().replace(/\.$/,"")] || String(u||"nos").toLowerCase() || "nos"; }
+function normKey(name){ return String(name).toLowerCase().replace(/[^a-z0-9 ]/g," ").split(/\s+/).filter(w => w && !FILLER.has(w)).join(" "); }
+function tokens(name){
+  const ws = normKey(name).split(" ").filter(Boolean);
+  const size = ws.filter(w => /\d/.test(w));
+  const core = new Set(ws.filter(w => !/\d/.test(w) && !["grade","opc","ppc","river","no","nos"].includes(w)));
+  return {size, core};
+}
+function similarity(a, b){
+  const A = tokens(a), B = tokens(b);
+  if (A.size.length && B.size.length && A.size.join() !== B.size.join()) return 0;
+  if (!A.core.size || !B.core.size) return 0;
+  let shared = 0; for (const w of A.core) if ([...B.core].some(x => x === w || (w.length>4 && x.length>4 && (x.startsWith(w.slice(0,5)) || w.startsWith(x.slice(0,5)))))) shared++;
+  return shared / (A.core.size + B.core.size - shared);
+}
+function matchVendor(raw){
+  const t = String(raw||"").toLowerCase().replace(/[^a-z0-9 ]/g,"").trim(); if (!t) return null;
+  for (const v of KNOWN_VENDORS0) if ([v.name.toLowerCase(), ...v.aliases].includes(t)) return v.name;
+  for (const k of S.known) if (k.toLowerCase() === t) return k;
+  return null;
+}
+function findSite(text){
+  const t = String(text||"").toLowerCase().trim(); if (!t) return null;
+  return SITES.find(s => [s.code.toLowerCase(), ...s.aliases].includes(t)) || null;
+}
+function findSiteInText(text){
+  const t = " " + String(text||"").toLowerCase() + " "; const hits = new Set();
+  for (const s of SITES) for (const a of s.aliases) { const re = new RegExp(`(^|[^a-z0-9])${a.replace(/[/]/g,"\\/")}([^a-z0-9]|$)`); if (re.test(t)) hits.add(s.code); }
+  return hits.size === 1 ? site([...hits][0]) : null;
+}
+function lastRate(name, unit){
+  const u = normUnit(unit); let best = null, bs = 0;
+  for (let i = S.rates.length-1; i >= 0; i--){ const r = S.rates[i]; if (normUnit(r.unit) !== u) continue; const sc = similarity(name, r.name); if (sc > bs && sc >= 0.5){ bs = sc; best = r; } }
+  return best;
+}
+function guessRate(name, unit){
+  const r = lastRate(name, unit); if (r) return r.rate;
+  const u = normUnit(unit); return {bag:410, truck:9500, kg:95, mt:63000, brass:4300, sheet:1450, litre:320, m:85, box:650}[u] || (/paint|brush/i.test(name) ? 85 : 120);
+}
+
+// =====================================================================================================
+// Parsers (rules first; Claude helps with messy text when available)
+// =====================================================================================================
+function parseLine(seg){
+  let s = seg.replace(/^\s*(?:\d+\s*[).:-]+|[-•*]+)\s*/, "").replace(/[–—]/g, "-").trim();
+  if (!s) return null;
+  s = s.replace(new RegExp(`(\\d)(${UNIT_RE})(?![a-z])`, "gi"), "$1 $2");
+  const toks = s.split(/\s+/).filter(Boolean).map(t => t.replace(/^[-:=]+|[,;:]+$/g, "")).filter(Boolean);
+  const isNum = t => /^\d+(\.\d+)?$/.test(t);
+  let qi = -1, unit = "", hasUnitTok = false;
+  for (let i = toks.length-1; i >= 0; i--){
+    if (isNum(toks[i])) { const u = UNIT_ALIASES[(toks[i+1]||"").toLowerCase().replace(/\.$/,"")]; if (u){ qi=i; unit=u; hasUnitTok=true; break; } }
+  }
+  if (qi < 0){
+    const meaningful = toks.map((t,i) => [t,i]).filter(([t]) => !FILLER.has(t.toLowerCase()));
+    const last = meaningful.length ? meaningful[meaningful.length-1][1] : -1;
+    if (last >= 0 && isNum(toks[last])) { qi = last; unit = "nos"; }
+    else if (toks.length > 1 && isNum(toks[0])) { qi = 0; unit = "nos"; }
+  }
+  if (qi < 0) return null;
+  const qty = parseFloat(toks[qi]);
+  const rest = toks.slice(0, qi).concat(toks.slice(qi + (hasUnitTok ? 2 : 1)));
+  let name = rest.filter(w => !FILLER.has(w.toLowerCase().replace(/[^a-z]/g,""))).join(" ");
+  for (const st of SITES) for (const a of st.aliases) name = name.replace(new RegExp(`\\b${a.replace(/[/]/g,"\\/")}\\b`, "ig"), " ");
+  name = name.replace(/\s+/g, " ").replace(/^[\s\-:,.]+|[\s\-:,.]+$/g, "");
+  if (!/[a-z]/i.test(name) || qty <= 0) return null;
+  return {name: cap1(name), key: normKey(name), qty, unit};
+}
+function splitSegments(text){
+  const out = [];
+  for (const line of String(text||"").split(/\n|;/)) {
+    for (let part of line.split(/,(?!\d)/)) {
+      part = part.trim(); if (!part) continue;
+      const bits = part.split(/\s+(?:and|aur|&)\s+/i);
+      if (bits.length > 1 && bits.every(b => /\d/.test(b))) out.push(...bits); else out.push(part);
+    }
+  }
+  return out;
+}
+function parseReqRules(text){
+  const items = [], unclear = [];
+  for (const seg of splitSegments(text)) {
+    const it = parseLine(seg);
+    if (it) { items.push(it); continue; }
+    const low = seg.toLowerCase();
+    if (!/\d/.test(seg) && (/(requirement|required|list|need|please|site|sector|urgent|sir|ji|hi|hello)/.test(low) || findSite(low) || findSiteInText(low))) continue;
+    if (/[a-z]{3}/i.test(seg)) unclear.push(seg.slice(0, 60));
+  }
+  return {items, unclear};
+}
+const UNIT_LIST = "bag, nos, kg, mt, truck, brass, sheet, litre, m, ft, box, roll, packet, pair, set, length, bundle, drum, cft, sqft";
+async function claudeJSON(prompt, opts={}){
+  if (!CAP.sample) return null;
+  try { return await CAP.sample.json(prompt, {modelTier: opts.tier || "default", ...(opts.images ? {images: opts.images} : {})}); }
+  catch (e) { if (e?.code === "not_granted") { CAP.sample = null; setStatus("ai", "off", "Claude reading: turned off for this page"); } return null; }
+}
+async function parseRequisition(text, isVoice){
+  const r = parseReqRules(text);
+  if ((r.items.length && !r.unclear.length) || !CAP.sample || !/[a-z]{3}/i.test(text)) return r;
+  const j = await claudeJSON(`You read material requirement messages sent on WhatsApp by site engineers of a construction company in the Andaman and Nicobar Islands (sites: Nicobar, Kamorta, Diglipur). Messages may be English, Hindi or Hinglish, abbreviated, or a voice-note transcript.${isVoice ? " This one is a voice-note transcript." : ""}
+Return only JSON: {"site": "Nicobar" | "Kamorta" | "Diglipur" | "", "items": [{"name": string, "qty": number, "unit": string}], "unclear": [string]}.
+- name: clear English item name, keep size/grade/spec (e.g. "TMT 12mm", "Cement OPC 53").
+- unit: one of ${UNIT_LIST}. qty: number, 0 if not stated.
+- Ignore greetings and chat. Put anything you cannot read into unclear.
+MESSAGE:
+${text}`);
+  if (!j || !Array.isArray(j.items) || !j.items.length) return r;
+  return {items: j.items.filter(i => i && i.name).map(i => ({name: cap1(String(i.name)), key: normKey(i.name), qty: Math.max(0, +i.qty || 0), unit: normUnit(i.unit)})),
+          unclear: (j.unclear || []).map(String).slice(0,3), site: findSite(j.site || "") || null, viaClaude: true};
+}
+const REF_RE = /^\s*((?:[nkd]\d+(?:\s*(?:-|to|se)\s*[nkd]?\d+)?[\s,&]*(?:and\s+|aur\s+)?)+)\s*[-:]?\s*(.*)$/i;
+function expandRefs(s){
+  const out = []; const re = /([nkd])(\d+)(?:\s*(?:-|to|se)\s*([nkd])?(\d+))?/ig; let m;
+  while ((m = re.exec(s))) { const L = m[1].toUpperCase(), a = +m[2], b = m[4] ? +m[4] : null;
+    if (b && b >= a && b - a <= 50) for (let n = a; n <= b; n++) out.push(L + n); else out.push(L + a); }
+  return out;
+}
+const NOTE_ACTIONS = [["DROP", /\b(not needed|no need|cancel(?:led)?|drop|nahi chahiye|zarurat nahi|not required)\b/i],
+                      ["SENT", /\b(already sent|sent already|bhej diya|already dispatched)\b/i],
+                      ["PENDING", /\b(not available|unavailable|nahi mila|out of stock|no stock|pending|later|baad mein|next week)\b/i]];
+function parsePlanRules(text){
+  const lines = [], unclear = []; let pending = [];
+  const segs = [];
+  for (const line of String(text).split("\n")) for (const p of line.split(/[,;](?=\s*[nkd]\d)/i)) if (p.trim()) segs.push(p.trim());
+  for (const seg of segs) {
+    const m = REF_RE.exec(seg);
+    if (!m) { unclear.push(seg); continue; }
+    const refs = expandRefs(m[1]); const rest = m[2].trim().replace(/^[-:,.\s]+/, "");
+    if (!rest) { pending.push(...refs); continue; }
+    let action = "BUY", remark = "", vendor = "", rate = 0;
+    for (const [a, re] of NOTE_ACTIONS) if (re.test(rest)) { action = a; remark = rest.replace(re, "").replace(/^[\s,:-]+|[\s,:-]+$/g, ""); break; }
+    if (action === "BUY") {
+      const vm = /^(?:from\s+)?([a-z][a-z .&']*?)(?:\s+se)?\s*@?\s*(?:(?<![a-z])(?:rs\.?|₹)\s*)?(\d+(?:\.\d+)?)?\s*(?:\/\s*\w+)?\s*$/i.exec(rest);
+      if (!vm) { unclear.push(seg); continue; }
+      vendor = vm[1].trim(); rate = vm[2] ? +vm[2] : 0;
+      vendor = matchVendor(vendor) || vendor.replace(/\b\w/g, c => c.toUpperCase());
+    }
+    for (const ref of [...pending, ...refs]) lines.push({ref, action, vendor, rate, remark: action === "SENT" ? rest : remark});
+    pending = [];
+  }
+  for (const ref of pending) unclear.push(ref + " — which shop?");
+  return {lines, unclear};
+}
+async function parsePlan(text){
+  const r = parsePlanRules(text);
+  if (!r.unclear.length || !CAP.sample) return r;
+  const open = openItems().map(i => `${i.ref} | ${siteName(i.req.site)} | ${i.name} | ${q(i.qty)} ${i.unit}`).join("\n");
+  const j = await claudeJSON(`The logistics head of a construction company says, item by item, where to buy each open requirement. Items are named by ref (N1, K2, D3). He gives no prices unless he knows one. He may speak Hindi, English or a mix.
+Return only JSON: {"lines":[{"ref":"N1","action":"BUY"|"PENDING"|"SENT"|"DROP","vendor":string,"rate":number,"remark":string}],"unclear":[string]}.
+BUY needs a vendor (shop name). PENDING = not available now. SENT = already sent earlier. DROP = not needed. rate 0 if not said.
+KNOWN SHOPS: ${S.known.join(", ")}
+OPEN ITEMS (ref | site | item | qty):
+${open || "(none)"}
+MESSAGE:
+${text}`, {tier:"quick"});
+  if (!j || !Array.isArray(j.lines) || !j.lines.length) return r;
+  return {lines: j.lines.filter(l => l && l.ref).map(l => ({ref: String(l.ref).toUpperCase(), action: ["BUY","PENDING","SENT","DROP"].includes(l.action) ? l.action : "BUY",
+          vendor: matchVendor(l.vendor) || String(l.vendor||"").trim(), rate: +l.rate || 0, remark: String(l.remark||"")})), unclear: (j.unclear||[]).map(String).slice(0,3), viaClaude:true};
+}
+
+// ---- approval replies: deterministic rules only (never decided by AI) ----
+const APPROVE_WORDS = new Set("yes y yep yeah ok okay okk k approve approved approval go goahead doit proceed confirm confirmed done fine sure accept haan han haa ha hanji haanji ji theek thik theekhai thikhai sahi chalega kardo karo lelo le kharido manjoor manzoor 👍 ✅ 👌 🙏".split(" "));
+const REJECT_WORDS = new Set("no n nope reject rejected decline declined cancel dont don't nahi nahin nai na mat matkaro band radd ❌ 👎".split(" "));
+const EXCEPT_WORDS = new Set("except but excluding without minus chhod chod chhodke chodke bina".split(" "));
+const ONLY_WORDS = new Set("only just sirf bas keval".split(" "));
+const ALL_WORDS = new Set("all sab sabhi saare sare everything full".split(" "));
+function decTokens(text){
+  let t = text.toLowerCase().normalize("NFC").replace(/go ahead/g,"goahead").replace(/do it/g,"doit").replace(/theek hai/g,"theekhai").replace(/thik hai/g,"thikhai").replace(/mat karo/g,"matkaro").replace(/haan ji/g,"haanji").replace(/\bkar\s+(do|lo|dijiye|dena)\b/g,"kardo").replace(/\ble\s+(lo|lijiye|lena)\b/g,"lelo");
+  const out = []; for (const tok of t.match(/\d+|[^\s\d.,;:!?()[\]{}"'/\\|+*=&_-]+/gu) || []) {
+    const st = tok.replace(/️/g,""); const chars = [...st];
+    if (chars.length && chars.every(ch => APPROVE_WORDS.has(ch) || REJECT_WORDS.has(ch))) out.push(...chars); else out.push(tok); }
+  return out;
+}
+function kindOf(t){ if (/^\d+$/.test(t)) return "num"; if (APPROVE_WORDS.has(t)) return "yes"; if (REJECT_WORDS.has(t)) return "no"; if (EXCEPT_WORDS.has(t)) return "except"; if (ONLY_WORDS.has(t)) return "only"; if (ALL_WORDS.has(t)) return "all"; return "other"; }
+function readDecision(text, n){
+  const toks = decTokens(text); let kinds = toks.map(kindOf);
+  if (kinds.includes("yes")) kinds = kinds.map((k,i) => toks[i] === "na" && k === "no" ? "other" : k);
+  const nums = toks.filter((t,i) => kinds[i] === "num").map(Number);
+  const has = k => kinds.includes(k);
+  const words = toks.filter((t,i) => kinds[i] === "other" && /^\p{L}+$/u.test(t));
+  const lines = new Set(Array.from({length:n}, (_,i) => i+1)); const listed = new Set(nums);
+  const partial = (ap, rj) => !ap.size ? {kind:"REJECT_ALL"} : !rj.size ? {kind:"APPROVE_ALL"} : {kind:"PARTIAL", approve:ap};
+  const minus = (a, b) => new Set([...a].filter(x => !b.has(x)));
+  if (!(has("yes")||has("no")||has("except")||has("only"))) return {kind:"QUERY"};
+  if (nums.some(x => x < 1 || x > n)) return {kind:"QUERY"};
+  if (words.length > (nums.length ? 6 : 3)) return {kind:"QUERY"};
+  if (!nums.length) {
+    if (has("except")) return {kind:"QUERY"};
+    if (has("yes") && !has("no")) return {kind:"APPROVE_ALL"};
+    if (has("no") && !has("yes")) return {kind:"REJECT_ALL"};
+    return {kind:"AMBIGUOUS"};
+  }
+  if (has("except")) { if (has("no") && !has("yes")) return {kind:"AMBIGUOUS"}; return partial(minus(lines, listed), listed); }
+  if (has("yes") && has("no")) {
+    const sig = toks.map((t,i) => [t, kinds[i]]).filter(([,k]) => ["num","yes","no"].includes(k));
+    const ap = new Set(), rj = new Set();
+    if (sig[0][1] !== "num") { let cur = null; for (const [t,k] of sig) { if (k === "num") (cur === "yes" ? ap : rj).add(+t); else cur = k; } }
+    else { let pend = []; for (const [t,k] of sig) { if (k === "num") pend.push(+t); else { pend.forEach(x => (k === "yes" ? ap : rj).add(x)); pend = []; } } if (pend.length) return {kind:"AMBIGUOUS"}; }
+    if ([...ap].some(x => rj.has(x)) || ap.size + rj.size !== n) return {kind:"AMBIGUOUS"};
+    return partial(ap, rj);
+  }
+  if (has("no")) return partial(minus(lines, listed), listed);
+  return partial(listed, minus(lines, listed));
+}
+function approveWithNote(text){
+  const toks = decTokens(text); let kinds = toks.map(kindOf);
+  if (kinds.includes("yes")) kinds = kinds.map((k,i) => toks[i] === "na" && k === "no" ? "other" : k);
+  const words = toks.filter((t,i) => kinds[i] === "other" && /^\p{L}+$/u.test(t));
+  return kinds.includes("yes") && !kinds.includes("no") && !kinds.includes("num") && words.length > 0;
+}
+
+// ---- shop bills / challans typed as text ----
+function parseBillText(text){
+  const out = {vendor:"", no:"", lines:[], total:0, tax:0, unclear:[], typed:true};
+  for (const raw of String(text).split(/\n|;/).map(s => s.trim()).filter(Boolean)) {
+    const low = raw.toLowerCase(); let m;
+    if ((m = /^(bill|invoice|memo|cash memo|challan)\s*(?:no\.?|number|#)?\s*[:\-]?\s*([a-z0-9\-/]+)?\s*(.*)$/i.exec(raw)) && !/\d+\s*(?:bag|kg|nos|truck|mt)\b/i.test(raw.slice(m[1].length + (m[2]||"").length + 1))) {
+      if (m[2]) out.no = m[2].toUpperCase(); if (m[3] && /[a-z]{3}/i.test(m[3])) out.vendor = matchVendor(m[3]) || cap1(m[3]); continue; }
+    if ((m = /^(?:grand\s+)?total\s*[:\-]?\s*(?:rs\.?\s*|₹\s*)?([\d,]+(?:\.\d+)?)$/i.exec(low))) { out.total = +m[1].replace(/,/g,""); continue; }
+    if ((m = /^(?:gst|tax)\s*[:\-]?\s*(?:rs\.?\s*|₹\s*)?([\d,]+(?:\.\d+)?)$/i.exec(low))) { out.tax = +m[1].replace(/,/g,""); continue; }
+    if (!/\d/.test(raw) && (matchVendor(raw) || /\b(traders|metals|hardware|stores|enterprises|agency)\b/i.test(raw))) { out.vendor = matchVendor(raw) || cap1(raw); continue; }
+    m = new RegExp(`^(.*?[a-z].*?)\\s+(\\d+(?:\\.\\d+)?)\\s*(${UNIT_RE})?\\s*(?:@|x|×|rate)?\\s*(?:rs\\.?\\s*|₹\\s*)?(\\d+(?:\\.\\d+)?)\\s*(?:/\\s*\\w+)?\\s*$`, "i").exec(raw);
+    if (m) { const qty = +m[2], rate = +m[4]; out.lines.push({name: cap1(m[1].replace(/[-:]+$/,"").trim()), qty, unit: normUnit(m[3] || "nos"), rate}); continue; }
+    const it = parseLine(raw);
+    if (it) { out.lines.push({name: it.name, qty: it.qty, unit: it.unit, rate: 0}); continue; }
+    out.unclear.push(raw.slice(0, 50));
+  }
+  return out;
+}
+
+// =====================================================================================================
+// Message plumbing
+// =====================================================================================================
+const deskOf = p => "desk:" + p;
+function ownersOf(chat){ return chat === "group" ? ["eng","abbas"] : [chat.split(":")[1]]; }
+function push(chat, m){
+  m.id = ++S.seq.msg; m.time = S.t; S.chats[chat].push(m);
+  for (const owner of ownersOf(chat)) {
+    if (m.from === owner) continue;
+    if (UI.open[owner] !== chat || !phoneVisible(owner)) S.unread[owner + "|" + chat] = (S.unread[owner + "|" + chat] || 0) + 1;
+  }
+  dbLog(chat, m);
+  return m;
+}
+function say(p, text, o={}){ return push(deskOf(p), {from:BOT, kind:"text", text, ...o}); }
+function buttons(p, text, btns, o={}){ return push(deskOf(p), {from:BOT, kind:"buttons", text, buttons: btns.map(([id,label]) => ({id, label})), ...o}); }
+function sendDoc(p, d, caption, o={}){ return push(deskOf(p), {from:BOT, kind:"doc", doc:d, text:caption, ...o}); }
+function conv(p){ return S.conv[p] || null; }
+function setConv(p, s, data={}){ S.conv[p] = s ? {s, ...data} : null; }
+function findMsg(chat, id){ return S.chats[chat].find(m => m.id === id); }
+
+// =====================================================================================================
+// The bot
+// =====================================================================================================
+let queue = Promise.resolve();
+function userSend(p, chat, m){
+  if (chat !== "group" && UI.reply[p] && UI.reply[p].chat === chat) { m.quote = UI.reply[p].id; }
+  UI.reply[p] = null;
+  S.t += 2;
+  const msg = push(chat, {from:p, ...m});
+  render();
+  if (chat === "group") { saveLocal(); return Promise.resolve(); }
+  queue = queue.then(async () => {
+    UI.typing[p] = true; render();
+    try { await botHandle(p, msg); }
+    catch (e) { console.error(e); say(p, "⚠️ Something went wrong on my side. Please try again."); }
+    UI.typing[p] = false; render(); saveLocal();
+  });
+  return queue;
+}
+async function botHandle(p, m){
+  if (m.kind === "button") return onButton(p, m);
+  const text = (m.kind === "voice" ? m.transcript : (m.text || "")).trim();
+  const low = text.toLowerCase();
+  if (m.kind === "text" && /^(hi|hello|help|menu|start|namaste|\?)$/i.test(low)) { if (conv(p) && ["QUERY","PARTIAL","VOICE","NOTE","GRN"].includes(conv(p).s)) setConv(p, null); return say(p, helpText(p)); }
+  if (m.quote) { const qm = findMsg(deskOf(p), m.quote); if (qm && await onQuote(p, m, qm, text)) return; }
+  return ({eng:asEngineer, abbas:asLogistics, krishna:asAccounts, dad:asApprover})[p](p, m, text, low);
+}
+
+// ---------------- requisitions ----------------
+function openItems(siteCode){
+  return S.reqs.filter(r => r.status === "SUBMITTED" && (!siteCode || r.site === siteCode))
+    .flatMap(r => r.items.filter(i => i.status === "OPEN").map(i => ({...i, req:r})));
+}
+function createReq(siteCode, items, source, raw, by){
+  const st = site(siteCode);
+  const no = `REQ-${siteCode}-${pad(++S.seq.req[siteCode])}`;
+  const req = {id: no, no, site: siteCode, status:"SUBMITTED", source, raw, by, created:S.t, mergedInto:null,
+    items: items.map(i => ({id: ++S.seq.item, ref: st.letter + (++S.seq.ref[siteCode]), name:i.name, key:i.key || normKey(i.name), qty:i.qty, unit:normUnit(i.unit), status:"OPEN", note:"", askedAt:S.t, askedIn:no}))};
+  S.reqs.push(req);
+  return req;
+}
+const freshReqs = code => S.reqs.filter(r => r.site === code && r.status === "SUBMITTED" && r.items.some(i => i.status === "OPEN") && r.items.every(i => ["OPEN","CANCELLED"].includes(i.status)));
+function itemLine(i){ return `${i.ref} ${i.name} — ${i.qty ? q(i.qty) + " " + i.unit : "qty ?"}`; }
+
+async function logForwarded(p, m, text){
+  if (m.kind === "paper" && m.paper?.kind === "list") return logPaperList(p, m);
+  if (DISPATCH_POST_RE.test(text) && !/\b[nkd]\d+\b/i.test(text)) return dispatchPost(p, text);
+  const parsed = await parseRequisition(text, m.kind === "voice");
+  const preview = (text.split("\n")[0] || "(voice note)").slice(0, 60);
+  if (!parsed.items.length) return say(p, `⚪ No materials found in "${preview}", so nothing was logged. Chat and reminders are skipped.`);
+  const st = findSiteInText(text) || parsed.site;
+  if (!st) {
+    const token = "s" + (++S.seq.stash); S.stash[token] = {items: parsed.items, text, source: m.kind === "voice" ? "voice" : "group"};
+    return buttons(p, `Which site is this for?\n_${preview}_`, SITES.map(s => [`SITE:${s.code}:${token}`, s.name]));
+  }
+  finishForward(p, st.code, parsed.items, text, m.kind === "voice" ? "voice" : "group", parsed);
+}
+function logPaperList(p, m){
+  const st = site(m.paper.site);
+  finishForward(p, st.code, m.paper.lines.map(l => ({name:l.name, key:normKey(l.name), qty:l.qty, unit:l.unit})), m.paper.lines.map(l => `${l.name} ${l.qty} ${l.unit}`).join("\n"), "photo", {});
+}
+function finishForward(p, code, items, text, source, parsed){
+  const req = createReq(code, items, source, text, "group");
+  const lines = [`📥 *Logged from the group* — 1 message`, "", `📍 *${siteName(code).toUpperCase()}* — ${req.no}`, ...req.items.map(itemLine)];
+  if (parsed.viaClaude) lines.push("", "_Read by Claude from a messy message — check the items._");
+  if (parsed.unclear?.length) lines.push("", "❓ Not understood: " + parsed.unclear.map(u => `"${u}"`).join("; "));
+  const first = req.items[0];
+  lines.push("", `To fix: *${first.ref} 60 ${first.unit}* (change qty) · *remove ${first.ref}*`);
+  if (freshReqs(code).length > 1) lines.push(`${siteName(code)} now has more than one requisition. Send *update* to make one slip per site.`);
+  say(p, lines.join("\n"));
+  say("eng", `ℹ️ ${PEOPLE[p].name} logged these requirements for ${siteName(code)} from the group:\n\n${req.items.map(i => `${i.ref} ${i.name} — ${q(i.qty)} ${i.unit}`).join("\n")}\n\nIf anything is wrong, tell ${PEOPLE[p].name}.`);
+}
+function siteChosen(p, code, token){
+  if (token) {
+    const st = S.stash[token]; delete S.stash[token];
+    if (!st) return say(p, "Already done.");
+    return finishForward(p, code, st.items, st.text, st.source, {});
+  }
+  const c = conv(p); setConv(p, null);
+  if (!c || c.s !== "AWAIT_SITE") return say(p, "That question has expired. Please send the list again.");
+  if (p === "eng") return engDraft(p, code, c.items, c.text);
+  finishForward(p, code, c.items, c.text, "typed", {});
+}
+function editOpenItem(p, text){
+  const draft = draftSlip();
+  if (draft) { const refs = new Set((text.match(/\b[nkd]\d+\b/ig) || []).map(r => r.toUpperCase())); if (draft.lines.concat(draft.notes).some(l => refs.has(l.ref))) return false; }
+  let m = /^\s*(?:remove|cancel|delete|hatao)\s+((?:[nkd]\d+[\s,]*)+)$/i.exec(text);
+  if (m) {
+    const done = [];
+    for (const ref of expandRefs(m[1])) { const f = itemByRef(ref); if (f && f.it.status === "OPEN") { f.it.status = "CANCELLED"; done.push(`${ref} ${f.it.name}`); } }
+    say(p, done.length ? "🗑 Removed: " + done.join(", ") : "Nothing removed — those refs are not open.");
+    return true;
+  }
+  m = new RegExp(`^\\s*([nkd]\\d+)\\s+(?:qty\\s*)?(\\d+(?:\\.\\d+)?)\\s*(${UNIT_RE})\\.?\\s*$`, "i").exec(text);
+  if (m) {
+    const f = itemByRef(m[1]);
+    if (!f || f.it.status !== "OPEN") { say(p, `${m[1].toUpperCase()} is not an open requirement.`); return true; }
+    f.it.qty = +m[2]; f.it.unit = normUnit(m[3]);
+    say(p, `✏️ ${f.it.ref} ${f.it.name} — now ${q(f.it.qty)} ${f.it.unit}.`);
+    return true;
+  }
+  return false;
+}
+function repeats(items){
+  const out = {}; const order = [...items].sort((a,b) => a.askedAt - b.askedAt || a.id - b.id);
+  order.forEach((a, n) => {
+    const earlier = order.slice(0, n).filter(b => normUnit(b.unit) === normUnit(a.unit) && (b.key === a.key || similarity(a.name, b.name) >= 0.6));
+    if (earlier.length) out[a.id] = `Asked before as ${earlier.map(b => `${b.ref} ${q(b.qty)} ${b.unit} at ${whenStr(b.askedAt)}`).join(", ")}. Repeat or extra? If repeat: remove ${a.ref}`;
+  });
+  return out;
+}
+function updateReqs(p){
+  let merged = 0; const slips = [];
+  for (const st of SITES) {
+    const fresh = freshReqs(st.code);
+    if (fresh.length > 1) {
+      const [target, ...others] = fresh;
+      for (const o of others) { target.items.push(...o.items); o.items = []; o.status = "MERGED"; o.mergedInto = target.no; target.raw += `\n--- ${o.no} ---\n${o.raw}`; }
+      merged += others.length;
+    }
+    const items = openItems(st.code);
+    if (items.length) slips.push({st, no: fresh.length ? fresh[0].no : items[0].req.no, items});
+  }
+  S.updated = true;
+  if (!slips.length) return say(p, "✅ No open requirements — nothing to compile.");
+  const nMsgs = slips.reduce((a, s) => a + new Set(s.items.map(i => i.askedIn)).size, 0);
+  const lines = [`📋 *Requisition slips updated* — ${nMsgs} message${nMsgs===1?"":"s"} → ${slips.length} slip${slips.length===1?"":"s"}`];
+  if (!merged) lines.push("_Already one slip per site; nothing new to merge._");
+  const docs = [];
+  for (const s of slips) {
+    const rep = repeats(s.items);
+    const asked = [...new Map(s.items.map(i => [i.askedIn, i.askedAt])).entries()].sort((a,b) => a[1]-b[1]);
+    lines.push("", `📍 *${s.st.name.toUpperCase()}* — ${s.no}`, `_${asked.length} message${asked.length===1?"":"s"}: ${asked.map(([r,t]) => whenStr(t) + (r !== s.no ? ` (${r})` : "")).join(", ")}_`);
+    for (const it of s.items) { lines.push(`*${it.ref}* ${it.name} — ${q(it.qty)} ${it.unit}`); if (it.note) lines.push(`    ⏳ _${it.note}_`); if (rep[it.id]) lines.push(`    ⚠️ ${rep[it.id]}`); }
+    docs.push({type:"reqslip", name:`${s.no}_requisition_slip.pdf`, pages:1, html: docReqSlip(s, rep, asked), title:`${s.no} · ${s.st.name} requisition slip (${nItems(s.items.length)})`});
+  }
+  lines.push("", "Next: say which shop for each item, e.g. _N1 N2 Om Traders_, _N3 not available_ — I'll make the purchase slip for approval.");
+  const to = p === "abbas" ? ["abbas"] : [p, "abbas"];
+  for (const who of to) {
+    if (who !== p) say(who, `_${PEOPLE[p].name} asked for an update._`);
+    say(who, lines.join("\n"));
+    for (const d of docs) sendDoc(who, d, d.title);
+  }
+}
+function openList(p){
+  const items = openItems();
+  if (!items.length) return say(p, "✅ No open requirements. Everything requested has been put on a slip.");
+  const lines = [`📋 *Open requirements* (${items.length} items)`];
+  for (const st of SITES) { const rows = items.filter(i => i.req.site === st.code); if (!rows.length) continue;
+    lines.push("", `📍 *${st.name.toUpperCase()}*`); for (const i of rows) { lines.push(`*${i.ref}* ${i.name} — ${q(i.qty)} ${i.unit}`); if (i.note) lines.push(`    ⏳ _${i.note}_`); } }
+  lines.push("", "Say where to buy each item, e.g. _N1 N2 Om Traders_ · _N3 not available_ · _N4 already sent_ · _N5 not needed_");
+  say(p, lines.join("\n"));
+}
+
+// ---------------- purchase slip ----------------
+const draftSlip = () => S.slips.find(s => s.status === "DRAFT");
+async function slipInput(p, text){
+  const open = openItems(); const draft = draftSlip();
+  if (!open.length && !draft) return say(p, "There are no open requirements right now, and that didn't look like a purchase line.\nSend *help* to see what I can do.");
+  const parsed = await parsePlan(text);
+  const problems = parsed.unclear.map(u => `Not understood: "${u}"`);
+  const newLines = [];
+  const onDraft = new Set(draft ? draft.lines.concat(draft.notes).map(l => l.ref) : []);
+  for (const pl of parsed.lines) {
+    const f = itemByRef(pl.ref);
+    if (!f || f.req.status !== "SUBMITTED" || (f.it.status !== "OPEN" && !onDraft.has(f.it.ref))) { problems.push(`${pl.ref} is not an open requirement (see *list*)`); continue; }
+    if (pl.action === "BUY" && !pl.vendor) { problems.push(`Which shop for ${pl.ref} ${f.it.name}?`); continue; }
+    newLines.push(makeSlipLine(f, pl));
+  }
+  if (!newLines.length) {
+    let msg = "I couldn't make a purchase slip from that.";
+    if (problems.length) msg += "\n\n" + problems.map(x => "• " + x).join("\n");
+    msg += "\n\nSay for each item where to buy it, e.g.\n_N1 N2 Om Traders_\n_N3 Hira Metals_\n_N4 not available_\n_N5 already sent by MV Campbell Bay_\n_N6 not needed_\nA voice note works too. Prices are optional.";
+    return say(p, msg);
+  }
+  const slip = draft || {id: "s" + (++S.seq.slip), no: `PS-${pad(S.seq.slip)}`, version:1, status:"DRAFT", lines:[], notes:[], created:S.t, submitted:false, remark:"", decisionText:""};
+  if (!draft) S.slips.push(slip);
+  const refs = new Set(newLines.map(l => l.ref));
+  slip.lines = slip.lines.filter(l => !refs.has(l.ref)).concat(newLines.filter(l => l.action === "BUY"));
+  slip.notes = slip.notes.filter(l => !refs.has(l.ref)).concat(newLines.filter(l => l.action !== "BUY"));
+  numberSlip(slip);
+  let body = slipText(slip, "draft");
+  if (parsed.viaClaude) body = "_Read by Claude — check the shops._\n\n" + body;
+  if (problems.length) body += "\n\n❓ " + problems.join("\n❓ ");
+  say(p, body, {tag:"slip", entity:`slip:${slip.id}`});
+  buttons(p, slipShort(slip) + "\n\n" + (slip.lines.length ? "Send more lines or changes, or send it for approval." : "Nothing here needs approval. Tap Record to update the sites."),
+    [[`SL_SEND:${slip.id}`, slip.lines.length ? "📤 Send for approval" : "📤 Record"], [`SL_EDIT:${slip.id}`, "✏️ Change"], [`SL_X:${slip.id}`, "🗑 Discard"]], {entity:`slip:${slip.id}`});
+}
+function makeSlipLine(f, pl){
+  const it = f.it, req = f.req;
+  const l = {ref: it.ref, itemId: it.id, site: req.site, name: it.name, key: it.key, qty: it.qty, unit: it.unit, vendor: pl.vendor, rate: pl.rate || 0,
+             action: pl.action, remark: pl.remark || "", status: "PENDING", flags: [], last: null, lineNo: 0};
+  if (l.action !== "BUY") return l;
+  const lr = lastRate(l.name, l.unit); l.last = lr ? {...lr} : null;
+  if (l.rate > 0 && lr && l.rate > lr.rate * (1 + PRICE_ALERT)) l.flags.push(`Rate ${inr(l.rate)} is ${((l.rate/lr.rate-1)*100).toFixed(1)}% above last ${inr(lr.rate)} (${lr.vendor}, ${lr.date})`);
+  if (!S.known.some(k => k.toLowerCase() === l.vendor.toLowerCase())) l.flags.push(`New shop "${l.vendor}" — not bought from before`);
+  const recent = S.slips.filter(s => ["APPROVED","PARTIAL"].includes(s.status)).flatMap(s => s.lines.filter(x => x.status === "APPROVED" && x.site === l.site && similarity(x.name, l.name) >= 0.6).map(x => ({x, s})));
+  if (recent.length) { const r = recent[recent.length-1]; l.flags.push(`Already bought ${q(r.x.qty)} ${r.x.unit} for ${siteName(l.site)} on ${r.s.no}`); }
+  return l;
+}
+function numberSlip(slip){
+  const order = Object.fromEntries(SITES.map((s,i) => [s.code, i]));
+  const by = (a,b) => order[a.site] - order[b.site] || (+a.ref.slice(1)) - (+b.ref.slice(1));
+  slip.lines.sort(by); slip.notes.sort(by);
+  slip.lines.forEach((l,i) => l.lineNo = i+1);
+}
+const estRate = l => l.rate > 0 ? l.rate : (l.last?.rate || 0);
+const estAmt = l => Math.round(l.qty * estRate(l) * 100) / 100;
+const slipTotal = (s, approvedOnly) => s.lines.filter(l => !approvedOnly || l.status === "APPROVED").reduce((a,l) => a + estAmt(l), 0);
+const NOTE_WORDS = {PENDING:"not available", SENT:"already sent", DROP:"not needed"};
+const NOTE_ICONS = {PENDING:"⏳", SENT:"📦", DROP:"✖️"};
+const noteLine = n => `${NOTE_ICONS[n.action]} ${n.ref} ${n.name} — ${NOTE_WORDS[n.action]}${n.remark ? ": " + n.remark : ""}${n.action === "PENDING" ? " _(stays pending)_" : ""}`;
+function notesSummary(notes){ const c = {}; notes.forEach(n => c[n.action] = (c[n.action]||0) + 1); return Object.entries(c).map(([a,n]) => `${n} ${NOTE_WORDS[a]}`).join(", ") || "nothing"; }
+function lastRateText(l){ if (!l.last) return "no past rate"; return `last ${inr(l.last.rate)} (${l.last.vendor}, ${l.last.date})`; }
+function slipText(slip, title, showStatus){
+  const sites = [...new Set(slip.lines.map(l => l.site).concat(slip.notes.map(n => n.site)))];
+  const out = [`🧾 *${slip.no}* — ${title}`, `_${nItems(slip.lines.length)} to buy · ${sites.length} site${sites.length===1?"":"s"} · by Abbas_`];
+  for (const sc of SITES.map(s => s.code).filter(c => sites.includes(c))) {
+    out.push("", `📍 *${siteName(sc).toUpperCase()}*`);
+    for (const l of slip.lines.filter(x => x.site === sc)) {
+      const st = showStatus ? (l.status === "APPROVED" ? " ✅" : l.status === "REJECTED" ? " ❌" : "") : "";
+      const nm = showStatus && l.status === "REJECTED" ? `~${l.name}~` : l.name;
+      out.push(`*${l.lineNo}.* ${nm} (${l.ref}) — ${q(l.qty)} ${l.unit}${st}`);
+      const meta = [`🏪 ${l.vendor}`]; if (l.rate > 0) meta.push(`quoted ${inr(l.rate)}`); meta.push(lastRateText(l));
+      out.push("    " + meta.join(" · "));
+      for (const f of l.flags) out.push(`    ⚠️ ${f}`);
+    }
+    for (const n of slip.notes.filter(x => x.site === sc)) out.push(noteLine(n));
+  }
+  if (slip.lines.length) {
+    const vt = {}; slip.lines.forEach(l => vt[l.vendor] = (vt[l.vendor]||0) + 1);
+    out.push("", "*Shops:* " + Object.entries(vt).map(([v,n]) => `${v} (${n})`).join(" · "));
+    const tot = slipTotal(slip, showStatus && ["APPROVED","PARTIAL"].includes(slip.status)); const miss = slip.lines.filter(l => !estRate(l)).length;
+    out.push(tot ? `*Est. value: ${inr(tot)}*` + (miss ? ` _(+${nItems(miss)} with no past rate)_` : "") : "_No past rates for these items yet — prices come from the shop bills._");
+  }
+  if (slip.notes.length) out.push(`_Not buying now: ${notesSummary(slip.notes)}_`);
+  return out.join("\n");
+}
+function slipShort(slip){
+  const nf = slip.lines.reduce((a,l) => a + l.flags.length, 0); const tot = slipTotal(slip);
+  let s = `*${slip.no}* · ${nItems(slip.lines.length)}` + (tot ? ` · est. ${inr(tot)}` : "") + (slip.notes.length ? ` · ${notesSummary(slip.notes)}` : "");
+  if (nf) s += `\n⚠️ ${nf} alert${nf===1?"":"s"} — see the slip above`;
+  return s;
+}
+function applyNotes(slip){
+  for (const n of slip.notes) { const f = itemByRef(n.ref); if (!f) continue;
+    if (n.action === "PENDING") { f.it.status = "OPEN"; f.it.note = `Not available (${whenStr(S.t)})` + (n.remark ? `: ${n.remark}` : ""); }
+    else { f.it.status = n.action === "SENT" ? "SENT" : "DROPPED"; f.it.note = n.remark; } }
+}
+function tellSitesAboutNotes(slip){
+  for (const sc of [...new Set(slip.notes.map(n => n.site))]) say("eng", `📝 *Abbas* on your requirements (${siteName(sc)}):\n` + slip.notes.filter(n => n.site === sc).map(noteLine).join("\n"));
+}
+function submitSlip(p, slip){
+  if (!slip.lines.length) {
+    applyNotes(slip); slip.status = "CANCELLED"; tellSitesAboutNotes(slip);
+    return say(p, `📝 Recorded: ${notesSummary(slip.notes)}. Nothing needed approval.`);
+  }
+  if (slip.submitted) slip.version += 1;
+  slip.submitted = true; slip.status = "PENDING"; slip.submittedAt = S.t;
+  for (const l of slip.lines) { const f = itemByRef(l.ref); if (f) f.it.status = "IN_SLIP"; }
+  applyNotes(slip);
+  sendApprovalCard(slip);
+  tellSitesAboutNotes(slip);
+  say(p, `📤 *${slip.no}* (${nItems(slip.lines.length)}${slipTotal(slip) ? ", est. " + inr(slipTotal(slip)) : ""}) sent to Dad for approval.`);
+}
+function sendApprovalCard(slip, prefix){
+  const entity = `slip:${slip.id}:${slip.version}`;
+  sendDoc("dad", {type:"slip", name:`${slip.no}_v${slip.version}_PENDING.pdf`, pages:1, html: docSlip(slip)}, `${slip.no} — for your approval`, {entity, tag:"approval"});
+  say("dad", (prefix ? prefix + "\n\n" : "") + slipText(slip, "for your approval"), {entity, tag:"approval"});
+  buttons("dad", slipShort(slip) + "\n\nReply *yes* to approve all, *no* to reject.\nTo drop a line: *3 no*. To approve some: *only 1 2*.\nApprove with a note: *yes, check the cement rate* — I'll ask you to confirm, then print it on the indents.\nAnything else you type goes to Abbas as a question.",
+    [[`AP_YES:${slip.id}:${slip.version}`, "✅ Approve all"], [`AP_NO:${slip.id}:${slip.version}`, "❌ Reject"], [`AP_ASK:${slip.id}:${slip.version}`, "❓ Ask Abbas"]], {entity, tag:"approval"});
+}
+function withdrawSlip(p, num){
+  const slip = slipByNum(num);
+  if (!slip) return say(p, `No slip PS-${pad(num)}.`);
+  if (slip.status === "DRAFT") return say(p, `${slip.no} is already a draft — send your changes.`);
+  if (slip.status !== "PENDING") return say(p, `${slip.no} is ${slip.status.toLowerCase()} and can't be changed. Make a new slip instead.`);
+  if (draftSlip()) return say(p, "You already have a draft slip open. Send it or discard it first.");
+  slip.status = "DRAFT";
+  for (const l of slip.lines.concat(slip.notes)) { const f = itemByRef(l.ref); if (f) { f.it.status = "OPEN"; if (l.action !== "BUY") f.it.note = ""; } }
+  say("dad", `↩️ Abbas pulled back *${slip.no}* to make changes. Ignore the earlier copy — a revised one will follow.`);
+  say(p, `✏️ ${slip.no} is a draft again. Send your changes, then tap 📤 Send for approval.`);
+}
+function slipStatus(p){
+  const rows = S.slips.filter(s => s.status !== "CANCELLED").slice(-10).reverse();
+  if (!rows.length) return say(p, "No slips yet.");
+  const icon = {DRAFT:"✏️", PENDING:"⏳", APPROVED:"✅", PARTIAL:"🟡", REJECTED:"❌"};
+  say(p, "🧾 *Recent slips*\n" + rows.map(s => `${icon[s.status]||""} ${s.no} ${s.status.toLowerCase()} · ${inr(slipTotal(s))}`).join("\n"));
+}
+
+// ---------------- approval ----------------
+function approverText(p, slipId, version, text, voice){
+  const slip = getSlip(slipId); if (!slip) return say(p, "I can't find that slip.");
+  const d = readDecision(text, slip.lines.length);
+  if (d.kind === "QUERY") {
+    if (slip.status === "PENDING" && slip.version === version && approveWithNote(text)) return askNoteConfirm(p, slip, version, text, voice);
+    return relayQuery(p, slip, text);
+  }
+  if (voice) return askConfirm(p, slip, version, d, text, true);
+  approverDecides(p, slip, version, d, text);
+}
+function approverDecides(p, slip, version, d, text){
+  if (slip.status === "DRAFT") return say(p, `${slip.no} was pulled back by Abbas for changes. Nothing was approved; a revised slip will come to you.`);
+  if (slip.status !== "PENDING") return say(p, `${slip.no} is already *${slip.status.toLowerCase()}*. Nothing changed.`);
+  if (version !== slip.version) { say(p, `⚠️ ${slip.no} was changed after that message. Here is the latest version:`); return sendApprovalCard(slip); }
+  if (d.kind === "AMBIGUOUS") return say(p, `I couldn't read that safely for ${slip.no}. Please reply *yes*, *no*, or e.g. *3 no* / *only 1 2*.`);
+  if (d.kind === "PARTIAL") return askConfirm(p, slip, version, d, text);
+  finalize(p, slip, d.kind === "APPROVE_ALL" ? new Set(slip.lines.map(l => l.lineNo)) : new Set(), text, "");
+}
+function askConfirm(p, slip, version, d, text, voice){
+  if (d.kind === "AMBIGUOUS") return say(p, `🎙 I heard: "${text}"\nI couldn't read that as a decision. Please reply yes / no.`);
+  const all = new Set(slip.lines.map(l => l.lineNo));
+  const ap = d.kind === "APPROVE_ALL" ? all : d.kind === "REJECT_ALL" ? new Set() : d.approve;
+  const rj = [...all].filter(x => !ap.has(x));
+  setConv(p, voice ? "VOICE" : "PARTIAL", {slipId: slip.id, version, approve: [...ap], text});
+  let body = (voice ? `🎙 I heard: "${text}"\n\n` : "") + `*${slip.no}* — please confirm:\n`;
+  if (ap.size) body += `✅ Approve line ${[...ap].sort((a,b)=>a-b).join(", ")}\n`;
+  if (rj.length) body += `❌ Reject line ${rj.join(", ")}\n`;
+  buttons(p, body, [[`AP_PYES:${slip.id}:${version}`, "✅ Confirm"], [`AP_PNO:${slip.id}:${version}`, "↩️ Cancel"]]);
+}
+function askNoteConfirm(p, slip, version, text, voice){
+  setConv(p, "NOTE", {slipId: slip.id, version, text});
+  buttons(p, (voice ? `🎙 I heard: "${text}"\n\n` : "") + `*${slip.no}* — approve all ${nItems(slip.lines.length)}${slipTotal(slip) ? " (est. " + inr(slipTotal(slip)) + ")" : ""} with this note on the indents?\n📝 "${text}"\n\nOr send it to Abbas as a question and decide later.`,
+    [[`AP_NOTE:${slip.id}:${version}`, "✅ Approve + note"], [`AP_QRY:${slip.id}:${version}`, "💬 Only ask"]]);
+}
+function relayQuery(p, slip, text){
+  setConv(p, null);
+  say("abbas", `❓ *Dad asks about ${slip.no}:*\n${text}\n\n_Reply to this message to answer. To change the slip, send *edit ${slip.no}*._`, {tag:"query", entity:`slip:${slip.id}:${slip.version}`});
+  say(p, `📨 Sent to Abbas: "${text}"` + (slip.status === "PENDING" ? `\n${slip.no} is still waiting for your decision.` : ""));
+}
+function finalize(p, slip, approve, text, remark){
+  const all = new Set(slip.lines.map(l => l.lineNo));
+  const status = approve.size === all.size ? "APPROVED" : approve.size === 0 ? "REJECTED" : "PARTIAL";
+  for (const l of slip.lines) { l.status = approve.has(l.lineNo) ? "APPROVED" : "REJECTED"; const f = itemByRef(l.ref); if (f) f.it.status = l.status === "APPROVED" ? "ORDERED" : "REJECTED"; }
+  slip.status = status; slip.decidedAt = S.t; slip.decisionText = text; slip.remark = remark || "";
+  slip.code = verifyCode(slip.no + slip.version + S.t);
+  if (status !== "REJECTED") for (const l of slip.lines) if (l.status === "APPROVED" && !S.known.includes(l.vendor)) S.known.push(l.vendor);
+  const indents = status !== "REJECTED" ? makeIndents(slip) : [];
+  announceDecision(p, slip, indents);
+}
+function verifyCode(seed){ let h = 2166136261; for (const c of seed) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = ""; for (let i = 0; i < 12; i++) { s += a[(h >>> (i % 4 * 8)) % a.length]; h = Math.imul(h ^ i, 2654435761); if (i % 4 === 3 && i < 11) s += "-"; } return s; }
+function makeIndents(slip){
+  const groups = new Map();
+  for (const l of slip.lines) if (l.status === "APPROVED") { const k = l.vendor.toLowerCase(); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(l); }
+  const out = []; let n = 0;
+  for (const lines of groups.values()) {
+    const ind = {no: `IND-${slip.no.slice(3)}-${++n}`, slipId: slip.id, slipNo: slip.no, vendor: lines[0].vendor, refs: lines.map(l => l.ref), status:"OPEN", printed:null, created:S.t, code: verifyCode(slip.no + n + lines[0].vendor), validUntil: S.t + 7*1440};
+    S.indents.push(ind); out.push(ind);
+  }
+  return out;
+}
+const indentLines = ind => { const s = getSlip(ind.slipId); return s.lines.filter(l => ind.refs.includes(l.ref)); };
+function announceDecision(p, slip, indents){
+  const rejected = slip.lines.filter(l => l.status === "REJECTED");
+  const est = slipTotal(slip, true) ? ` — est. ${inr(slipTotal(slip, true))}` : "";
+  const headline = slip.status === "REJECTED" ? `❌ *${slip.no} REJECTED* by Dad` : slip.status === "PARTIAL" ? `🟡 *${slip.no} PARTLY APPROVED* by Dad${est}` : `✅ *${slip.no} APPROVED* by Dad${est}`;
+  let detail = headline;
+  if (slip.remark) detail += `\n📝 *Note from Dad:* "${slip.remark}"`;
+  else if (slip.decisionText && !slip.decisionText.includes("(button)")) detail += `\nReply: "${slip.decisionText}"`;
+  if (rejected.length && slip.status === "PARTIAL") detail += "\n\nNot approved — do *not* buy:\n" + rejected.map(l => `❌ ${l.lineNo}. ${l.name} (${l.vendor})`).join("\n");
+  if (slip.status !== "REJECTED") detail += `\n\nVerification code: *${slip.code}*`;
+  const slipDoc = {type:"slip", name:`${slip.no}_${slip.status}.pdf`, pages:1, html: docSlip(slip)};
+  let done = indents.length ? "Indents (one per shop) have gone to Abbas, and to Krishna to print." : "Abbas has been told.";
+  if (slip.remark && indents.length) done += `\n📝 Your note is printed on the indents: "${slip.remark}"`;
+  say(p, `Done. ${headline}\n${done}`);
+  sendDoc(p, slipDoc, `${slip.no} — ${slip.status.toLowerCase()}` + (slip.code && slip.status !== "REJECTED" ? ` · code ${slip.code}` : ""));
+  const shops = indents.map(c => `🏪 *${c.no}* ${c.vendor} — ${nItems(c.refs.length)}`).join("\n");
+  let msg = detail;
+  if (indents.length) msg += `\n\n*Indents* (one per shop):\n${shops}\n\nKrishna will print them for you; you can also show the PDF at the shop. Buy only what is on each indent. After buying, give the shop's *bill or challan* to Krishna (or send a 📷 photo yourself) — I'll check it against the indent. When it's loaded, send the delivery slip, e.g. *dispatch N1 N2 MV Campbell Bay*.`;
+  say("abbas", msg, {entity:`slip:${slip.id}:${slip.version}`});
+  sendDoc("abbas", slipDoc, `${slip.no} — ${slip.status.toLowerCase()}`);
+  for (const c of indents) sendDoc("abbas", {type:"indent", name:`${c.no}.pdf`, pages:1, ind:c.no, html: docIndents([c])}, `${c.no} · ${c.vendor} — indent for the shop`);
+  say("krishna", detail);
+  if (indents.length) {
+    sendDoc("krishna", {type:"print", name:`IND-${slip.no.slice(3)}_print.pdf`, pages: indents.length, slipId: slip.id, html: docIndents(indents)}, `${slip.no} indents — ${indents.length} page(s), one per shop. Print and hand to Abbas.`);
+    buttons("krishna", `🖨 Tap when the ${indents.length} indent(s) for ${slip.no} are printed and handed to Abbas.`, [[`IN_PRINT:${slip.id}`, "🖨 Printed"]]);
+  } else sendDoc("krishna", slipDoc, `${slip.no} — ${slip.status.toLowerCase()}`);
+  for (const sc of [...new Set(slip.lines.map(l => l.site))]) {
+    const ok = slip.lines.filter(l => l.site === sc && l.status === "APPROVED"), no = slip.lines.filter(l => l.site === sc && l.status === "REJECTED");
+    if (!ok.length && !no.length) continue;
+    say("eng", [`🧾 *${slip.no}* update for ${siteName(sc)}:`, ...ok.map(l => `✅ ${l.ref} ${l.name} ${q(l.qty)} ${l.unit} — approved for purchase`), ...no.map(l => `❌ ${l.ref} ${l.name} — not approved`)].join("\n"));
+  }
+}
+function indentsPrinted(p, slipId){
+  const inds = S.indents.filter(i => i.slipId === slipId);
+  if (!inds.length) return say(p, "I can't find indents for that slip.");
+  if (inds.every(i => i.printed)) return say(p, `Already marked printed by Krishna at ${whenStr(inds[0].printed)}.`);
+  inds.forEach(i => i.printed = i.printed || S.t); S.printedAnim = Date.now();
+  const slip = getSlip(slipId);
+  say("abbas", `🖨 Krishna has printed the indents for *${slip.no}*: ${inds.map(i => `${i.no} ${i.vendor}`).join(", ")}. Collect them from the office.`);
+  say(p, "✅ Marked printed. Abbas has been told.");
+  toast(`🖨 Printing ${inds.length} page${inds.length===1?"":"s"} for ${slip.no}…`);
+}
+function showPending(p){
+  const pend = S.slips.filter(s => s.status === "PENDING");
+  if (!pend.length) return say(p, "✅ Nothing is waiting for approval.");
+  if (p !== "dad") return say(p, "⏳ Waiting for approval:\n" + pend.map(s => `• ${s.no} — ${inr(slipTotal(s))}`).join("\n"));
+  pend.forEach(s => sendApprovalCard(s));
+}
+
+// ---------------- shop bills and challans ----------------
+const openIndents = () => S.indents.filter(i => i.status !== "BILLED");
+function billedQty(line, type="BILL"){ return S.bills.filter(b => b.status === "RECORDED" && b.type === type).flatMap(b => b.lines).filter(bl => bl.lineKey === lineKey(line)).reduce((a,bl) => a + bl.qty, 0); }
+const lineKey = l => getSlipOfRef(l) + ":" + l.ref;
+function getSlipOfRef(l){ const s = S.slips.find(s => s.lines.includes(l)); return s ? s.id : "?"; }
+async function billInput(p, m){
+  let parsed;
+  if (m.kind === "paper") parsed = clone(m.paper);
+  else if (m.kind === "image") {
+    if (!CAP.images) return say(p, "🧾 Reading photos needs Claude, which isn't available in this view. Tap 📎 for a sample shop paper, or type it like:\n_Bill 4521 Om Traders_\n_Cement 50 bag 410_");
+    const blob = await (await fetch(m.image)).blob().catch(() => null);
+    const listing = openIndents().flatMap(ind => indentLines(ind).map(l => `${l.name} | ${q(l.qty)} ${l.unit} | ${ind.vendor} | ${ind.no}`)).join("\n");
+    const j = blob ? await claudeJSON(`This is a photo of a shop's bill, cash memo, invoice or delivery challan from a construction company's purchase (Andaman and Nicobar Islands). Read it carefully, including handwriting.
+Return only JSON: {"doc_type":"BILL"|"CHALLAN","vendor":string,"bill_no":string,"lines":[{"name":string,"qty":number,"unit":string,"rate":number}],"grand_total":number,"tax_total":number,"unclear":[string]}.
+rate = per-unit rate before tax (0 if the paper shows no rates, as on a delivery challan). unit one of ${UNIT_LIST}. Use 0 or "" when unreadable.
+APPROVED INDENT LINES (item | qty | shop | indent), for matching names:
+${listing || "(none)"}`, {images:[blob]}) : null;
+    if (!j || !Array.isArray(j.lines)) return say(p, "🧾 I couldn't read that photo. Send a clearer, straight photo in good light, or pick a sample paper from 📎.");
+    parsed = {vendor: matchVendor(j.vendor) || String(j.vendor||""), no: String(j.bill_no||""), lines: j.lines.map(l => ({name: cap1(String(l.name||"")), qty: +l.qty||0, unit: normUnit(l.unit), rate: +l.rate||0})).filter(l => l.name), total: +j.grand_total||0, tax: +j.tax_total||0, unclear: (j.unclear||[]).map(String).slice(0,3), viaClaude:true};
+  } else parsed = parseBillText(m.text || "");
+  if (!parsed.lines.length) return say(p, "🧾 I couldn't read any items on that. Type it like:\n_Bill 4521 Om Traders_\n_Cement 50 bag 410_\nor pick a sample paper from 📎.");
+  const type = parsed.lines.every(l => !(l.rate > 0)) && !parsed.total ? "CHALLAN" : "BILL";
+  // match each line to an approved indent line
+  const cands = openIndents().flatMap(ind => indentLines(ind).map(l => ({ind, l})));
+  const votes = {};
+  for (const bl of parsed.lines) { let best = null, bs = 0; for (const c of cands) { const sc = similarity(bl.name, c.l.name) + (normUnit(bl.unit) === normUnit(c.l.unit) ? .05 : 0); if (sc > bs) { bs = sc; best = c; } } if (best && bs >= .5) { bl._cand = best; votes[best.ind.no] = (votes[best.ind.no]||0) + 1; } }
+  let ind = null;
+  const top = Object.entries(votes).sort((a,b) => b[1]-a[1])[0];
+  if (top) ind = S.indents.find(i => i.no === top[0]);
+  else if (parsed.vendor) { const same = openIndents().filter(i => sameShop(parsed.vendor, i.vendor)); if (same.length === 1) ind = same[0]; }
+  if (parsed.no) {
+    const dup = S.bills.find(b => b.status === "RECORDED" && b.type === type && b.no.toUpperCase() === parsed.no.toUpperCase() && sameShop(b.vendor || b.printed, ind ? ind.vendor : parsed.vendor));
+    if (dup) return say(p, `⚠️ This ${type === "CHALLAN" ? "challan" : "bill"} (${dup.vendor} no. ${dup.no}) is already recorded as *${dup.ref}* by ${PEOPLE[dup.by].name} at ${whenStr(dup.recordedAt)}. Nothing recorded again.`);
+  }
+  const ref = `BL-${pad(++S.seq.bill)}`;
+  const bill = {ref, type, vendor: ind ? ind.vendor : parsed.vendor, printed: parsed.vendor, no: parsed.no, total: parsed.total, tax: parsed.tax||0, unclear: parsed.unclear||[], indent: ind ? ind.no : null, by: p, status:"DRAFT", created:S.t, paper: m.kind === "paper" ? m.paper : null, lines: []};
+  const claimed = {};
+  for (const bl of parsed.lines) {
+    const line = bl._cand && ind && bl._cand.ind.no === ind.no ? bl._cand.l : null;
+    const flags = [];
+    if (!line) flags.push(`Not on ${ind ? "indent " + ind.no : "any approved indent"} — was not approved`);
+    else {
+      const k = lineKey(line); const already = billedQty(line, type) + (claimed[k]||0); claimed[k] = (claimed[k]||0) + bl.qty;
+      const verb = type === "CHALLAN" ? "Supplied" : "Billed";
+      if (normUnit(bl.unit) === normUnit(line.unit) && bl.qty > line.qty - already + 1e-9) flags.push(`${verb} ${q(bl.qty)} ${bl.unit}; approved ${q(line.qty)} ${line.unit}` + (already ? `, ${q(already)} already ${verb.toLowerCase()}` : ""));
+      if (type === "BILL") {
+        if (line.rate > 0 && bl.rate > line.rate * (1 + PRICE_ALERT)) flags.push(`Rate ${inr(bl.rate)} is above the quoted ${inr(line.rate)}`);
+        else if (line.last && bl.rate > line.last.rate * (1 + PRICE_ALERT)) flags.push(`Rate ${inr(bl.rate)} is ${Math.round((bl.rate/line.last.rate-1)*100)}% above last ${inr(line.last.rate)} (${line.last.vendor}, ${line.last.date})`);
+      }
+    }
+    bill.lines.push({name: bl.name, qty: bl.qty, unit: normUnit(bl.unit), rate: bl.rate||0, amount: Math.round(bl.qty*(bl.rate||0)*100)/100, lineKey: line ? lineKey(line) : null, ref: line ? line.ref : null, flags});
+  }
+  S.bills.push(bill);
+  const what = type === "CHALLAN" ? "shop challan" : "bill";
+  say(p, (parsed.viaClaude ? "_Read by Claude from the photo — check the figures._\n\n" : "") + billText(bill), {tag:"bill", entity:`bill:${bill.ref}`});
+  buttons(p, `Is this ${what} read correctly? If not, send a clearer photo.`, [[`BL_OK:${bill.ref}`, `✅ Record ${type === "CHALLAN" ? "challan" : "bill"}`], [`BL_X:${bill.ref}`, "🗑 Discard"]], {entity:`bill:${bill.ref}`});
+}
+function sameShop(a, b){ const na = normKey(a||""), nb = normKey(b||""); if (!na || !nb) return false; return na.includes(nb) || nb.includes(na) || na.slice(0,3) === nb.slice(0,3); }
+function billWarnings(bill){
+  const out = []; const ind = bill.indent ? S.indents.find(i => i.no === bill.indent) : null; const what = bill.type === "CHALLAN" ? "challan" : "bill";
+  if (!ind) out.push(`No approved indent matches this ${what} — this purchase was not approved`);
+  else if (bill.printed && !sameShop(bill.printed, ind.vendor)) out.push(`${cap1(what)} is from "${bill.printed}" but ${ind.no} is for ${ind.vendor}`);
+  if (ind && bill.created > ind.validUntil && !(bill.type === "BILL" && S.bills.some(b => b.status === "RECORDED" && b.type === "CHALLAN" && b.indent === ind.no && b.created <= ind.validUntil))) out.push(`${ind.no} expired`);
+  const lt = bill.lines.reduce((a,l) => a + l.amount, 0);
+  if (bill.total && bill.type === "BILL" && Math.abs(bill.total - lt - bill.tax) > Math.max(2, .01*bill.total)) out.push(`Bill total ${inr(bill.total)} doesn't match the lines (${inr(lt)}${bill.tax ? " + tax " + inr(bill.tax) : ""})`);
+  out.push(...(bill.unclear||[]).map(u => `Couldn't read: "${u}"`));
+  return out;
+}
+function billText(bill, recordedBy){
+  const ch = bill.type === "CHALLAN"; const ind = bill.indent ? S.indents.find(i => i.no === bill.indent) : null;
+  const out = [`🧾 *${ch ? "Shop challan" : "Bill"} ${bill.ref}* — ${bill.vendor || "shop"}` + (bill.no ? ` (no. ${bill.no})` : "")];
+  if (ind) out.push(`Against indent *${ind.no}* (${ind.vendor}, approved by Dad)`);
+  if (recordedBy) out.push(`_Recorded by ${recordedBy}_`);
+  out.push("");
+  for (const [i, l] of bill.lines.entries()) {
+    const ok = l.lineKey && !l.flags.length ? " ✅" : "";
+    out.push(ch ? `${i+1}. ${l.name} — ${q(l.qty)} ${l.unit}${ok}` : `${i+1}. ${l.name} — ${q(l.qty)} ${l.unit} × ${inr(l.rate)} = *${inr(l.amount)}*${ok}`);
+    out.push(...l.flags.map(f => `    ⚠️ ${f}`));
+  }
+  const lt = bill.lines.reduce((a,l) => a + l.amount, 0);
+  if (ch) out.push("", "_Delivery challan: quantities only, no rates. Rates are checked when the shop's bill comes._");
+  else out.push("", `Lines ${inr(lt)}` + (bill.tax ? ` · GST ${inr(bill.tax)}` : "") + ` · *Total ${inr(bill.total || lt + bill.tax)}*`);
+  if (ind) { const on = new Set(bill.lines.map(l => l.ref).filter(Boolean)); const miss = indentLines(ind).filter(l => !on.has(l.ref)); if (miss.length) out.push(`_Not on this ${ch ? "challan" : "bill"}: ${miss.map(l => `${l.name} ${q(l.qty)} ${l.unit}`).join(", ")}_`); }
+  const w = billWarnings(bill); const nf = bill.lines.reduce((a,l) => a + l.flags.length, 0) + w.length;
+  out.push("", ...w.map(x => `⚠️ ${x}`));
+  if (!nf) out.push("✔ Matches the approved indent.");
+  return out.join("\n").trim();
+}
+function recordBill(p, bill){
+  bill.status = "RECORDED"; bill.recordedAt = S.t;
+  const ind = bill.indent ? S.indents.find(i => i.no === bill.indent) : null;
+  if (ind && bill.type === "BILL") ind.status = indentLines(ind).every(l => billedQty(l) >= l.qty - 1e-9) ? "BILLED" : "PART_BILLED";
+  if (bill.type === "BILL") for (const l of bill.lines) if (l.rate > 0) S.rates.push({name: l.name, unit: l.unit, rate: l.rate, vendor: bill.vendor, date: whenStr(S.t)});
+  if (bill.vendor && !S.known.includes(bill.vendor) && bill.type === "BILL") S.known.push(bill.vendor);
+  const what = bill.type === "CHALLAN" ? "shop challan" : "shop bill";
+  const text = billText(bill, PEOPLE[p].name);
+  const refs = ind ? indentLines(ind).map(l => l.ref).join(" ") : "";
+  const hint = `\n\nWhen it's loaded, send the delivery slip: *dispatch ${refs || "N1 N2"} <ship or bus>*, e.g. _dispatch N1 N2 MV Campbell Bay_.`;
+  const office = ["dad","krishna","abbas"].filter(x => x !== p);
+  for (const o of office) { say(o, text + (o === "abbas" && ind ? hint : ""), {tag:"bill", entity:`bill:${bill.ref}`}); if (bill.paper) push(deskOf(o), {from:BOT, kind:"paper", paper: bill.paper, text: `${bill.ref} · ${bill.vendor} ${bill.type === "CHALLAN" ? "challan" : "bill"}`}); }
+  let msg = `✅ *${bill.ref}* (${what}) recorded and sent to ${office.map(o => PEOPLE[o].name).join(", ")}.`;
+  if (bill.type === "CHALLAN") msg += "\nThe shop's bill with rates will be checked against the same indent when it comes.";
+  if (ind && ind.status === "PART_BILLED") msg += `\n\nNot billed yet on ${ind.no}: ` + indentLines(ind).filter(l => billedQty(l) < l.qty - 1e-9).map(l => `${l.name} ${q(l.qty)} ${l.unit}`).join(", ");
+  if (ind && p === "abbas") msg += hint;
+  say(p, msg);
+  if (ind) checkRecon(ind.slipId);
+}
+
+// ---------------- delivery slips and site receipts ----------------
+function approvedLineForRef(ref){
+  for (const s of [...S.slips].reverse()) if (["APPROVED","PARTIAL"].includes(s.status)) { const l = s.lines.find(x => x.ref.toUpperCase() === ref.toUpperCase() && x.status === "APPROVED"); if (l) return {l, s}; }
+  return null;
+}
+const dispatchOf = l => S.dsps.find(d => d.items.some(i => i.lineKey === lineKey(l)));
+function dispatchByRefs(p, text){
+  const body = text.replace(DELIVERY_RE, "").trim().replace(/^[\s:-]+/, "");
+  const groups = new Map(), problems = [], seen = new Set(); let pending = [], lastCarrier = "";
+  for (const raw of body.split("\n").map(x => x.trim()).filter(Boolean)) {
+    const m = REF_RE.exec(raw); if (!m) { problems.push(`Not understood: "${raw}"`); continue; }
+    const carrier = m[2].replace(/^[\s,:.-]+|[\s,:.-]+$/g, "").replace(/^(?:by|via|through|in|on|with|from|se)\s+/i, "").trim();
+    for (const ref of expandRefs(m[1])) {
+      const f = approvedLineForRef(ref);
+      if (!f) { const it = itemByRef(ref); problems.push(`${ref} is not on an approved slip` + (it ? ` (${it.it.status.toLowerCase().replace("_"," ")})` : "")); continue; }
+      const d = dispatchOf(f.l); if (d) { problems.push(`${ref} ${f.l.name} was already sent on ${d.no}`); continue; }
+      if (seen.has(ref)) continue; seen.add(ref);
+      if (carrier) { const k = f.l.site + "|" + carrier; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(f.l); } else pending.push(f.l);
+    }
+    if (carrier) { lastCarrier = carrier; for (const l of pending) { const k = l.site + "|" + carrier; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(l); } pending = []; }
+  }
+  for (const l of pending) { const k = l.site + "|" + lastCarrier; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(l); }
+  if (!groups.size) return say(p, "No delivery slip made." + (problems.length ? "\n" + problems.map(x => "• " + x).join("\n") : "") + "\n\nSay how each approved item goes, e.g.\n_dispatch N1 N2 MV Campbell Bay_\n_dispatch K1 to K3 by Anand bus_");
+  const made = [...groups.entries()].map(([k, lines]) => createDispatch(p, k.split("|")[0], k.split("|").slice(1).join("|"), lines));
+  const out = ["🚚 *Delivery slips sent*", ...made.map(d => `• *${d.no}* → ${siteName(d.site)}` + (d.carrier ? ` via ${d.carrier}` : "") + ": " + d.items.map(i => `${i.ref} ${i.name}`).join(", "))];
+  if (made.some(d => !d.carrier)) out.push("_Carrier not given for some items — add it next time, e.g. \"N1 MV Campbell Bay\"._");
+  if (problems.length) out.push("", ...problems.map(x => "❓ " + x));
+  out.push("", "The site confirms what arrives; Dad and Krishna have the delivery slips.");
+  say(p, out.join("\n"));
+}
+function dispatchSlip(p, text){
+  const slip = slipByNum(slipNum(text));
+  if (!slip || !["APPROVED","PARTIAL"].includes(slip.status)) return say(p, `PS-${pad(slipNum(text))} is not an approved slip.`);
+  const carrier = stripSlip(text).replace(DELIVERY_RE, "").trim();
+  const left = slip.lines.filter(l => l.status === "APPROVED" && !dispatchOf(l));
+  if (!left.length) return say(p, `Nothing left to dispatch on ${slip.no}.`);
+  return dispatchByRefs(p, "dispatch " + left.map(l => l.ref).join(" ") + " " + (carrier || ""));
+}
+function dispatchPost(p, text){
+  const st = findSiteInText(text);
+  const m = /(?:handed over to|loaded in|sent with|by hand of|through|via)\s+(.+?)(?=\s+departed|[,.\n]|$)/i.exec(text);
+  const carrier = m ? m[1].trim() : "";
+  const lines = S.slips.filter(s => ["APPROVED","PARTIAL"].includes(s.status)).flatMap(s => s.lines.filter(l => l.status === "APPROVED" && !dispatchOf(l) && (!st || l.site === st.code) && tokens(l.name).core.size && [...tokens(l.name).core].some(w => w.length > 3 && text.toLowerCase().includes(w))));
+  if (!lines.length) return say(p, "I couldn't match that dispatch post to approved items. Send it as: *dispatch N1 N2 MV Campbell Bay*.");
+  return dispatchByRefs(p, "dispatch " + lines.map(l => l.ref).join(" ") + " " + carrier);
+}
+function createDispatch(p, sc, carrier, lines){
+  const d = {no: `DSP-${pad(++S.seq.dsp)}`, site: sc, carrier, created: S.t, status:"OPEN", by: p, items: lines.map((l, i) => ({n: i+1, ref: l.ref, name: l.name, qty: l.qty, unit: l.unit, vendor: l.vendor, slipNo: getSlip(getSlipOfRef(l))?.no, lineKey: lineKey(l), received: null}))};
+  S.dsps.push(d);
+  const html = docDelivery(d);
+  const caption = `${d.no} delivery slip → ${siteName(sc)}` + (carrier ? ` via ${carrier}` : "");
+  say("eng", dispatchText(d, false), {tag:"grn", entity:`dsp:${d.no}`});
+  sendDoc("eng", {type:"delivery", name:`${d.no}.pdf`, pages:1, html}, `${d.no} delivery slip`);
+  buttons("eng", `${d.no}: did everything arrive?`, [[`GR_ALL:${d.no}`, "✅ All received"], [`GR_SHORT:${d.no}`, "⚠️ Short/damaged"]], {tag:"grn", entity:`dsp:${d.no}`});
+  for (const o of ["dad","krishna"]) { say(o, dispatchText(d, true)); sendDoc(o, {type:"delivery", name:`${d.no}.pdf`, pages:1, html}, caption); }
+  sendDoc(p, {type:"delivery", name:`${d.no}.pdf`, pages:1, html}, caption);
+  for (const sid of new Set(lines.map(getSlipOfRef))) checkRecon(sid);
+  return d;
+}
+function dispatchText(d, office){
+  const out = [`🚚 *Delivery slip ${d.no} → ${siteName(d.site)}*`, `_${[d.carrier ? "via " + d.carrier : "carrier not given", "sent by Abbas"].join(" · ")}_`, ""];
+  d.items.forEach(i => out.push(`${i.n}. ${i.ref} ${i.name} — ${q(i.qty)} ${i.unit} (${i.vendor} · ${i.slipNo})`));
+  out.push("", office ? "Vijay will confirm what arrives. I'll compare it with the shop bills." : "When it reaches site, tap *All received*, or *Short/damaged* to tell what actually came.");
+  return out.join("\n");
+}
+function grnButton(p, action, no){
+  const d = S.dsps.find(x => x.no === no); if (!d) return say(p, "I can't find that delivery.");
+  if (d.status !== "OPEN") return say(p, `${d.no} is already recorded. Thank you.`);
+  if (action === "GR_ALL") return recordReceipt(p, d, Object.fromEntries(d.items.map(i => [i.n, i.qty])), "all received");
+  setConv(p, "GRN", {dsp: no});
+  say(p, `Tell me what actually came for ${d.no}:\n${d.items.map(i => `${i.n}. ${i.name} — ${q(i.qty)} ${i.unit}`).join("\n")}\n\nReply like *1-45, 3-0* (line – qty received), or in words: "cement 45 bag came, sand did not come".\n_Lines you don't mention are counted as fully received._`);
+}
+async function grnDetail(p, text, no){
+  setConv(p, null);
+  const d = S.dsps.find(x => x.no === no); if (!d || d.status !== "OPEN") return say(p, "That delivery is already recorded.");
+  const got = Object.fromEntries(d.items.map(i => [i.n, i.qty])); let found = false;
+  for (const m of text.matchAll(/(\d+)\s*[-:=]\s*(\d+(?:\.\d+)?)/g)) { const n = +m[1]; if (n in got) { got[n] = +m[2]; found = true; } }
+  if (!found && CAP.sample) {
+    const j = await claudeJSON(`A site engineer reports what was delivered against these numbered lines. For each line he mentions, give the quantity received. "ok"/"received"/"came" = full quantity; "not received"/"did not come"/"nahi aaya" = 0. Omit lines he doesn't mention.
+Return only JSON: {"lines":[{"line":number,"qty":number}]}
+LINES:
+${d.items.map(i => `${i.n}. ${i.name} — ${q(i.qty)} ${i.unit}`).join("\n")}
+REPORT: ${text}`, {tier:"quick"});
+    for (const r of j?.lines || []) if (r.line in got) { got[r.line] = Math.max(0, +r.qty || 0); found = true; }
+  }
+  if (!found) return say(p, "I couldn't match that to the lines, so nothing was recorded. Tap *Short/damaged* again and reply like *1-45, 3-0*, or tap *All received*.");
+  recordReceipt(p, d, got, text);
+}
+function recordReceipt(p, d, got, text){
+  const short = [];
+  d.items.forEach(i => { i.received = got[i.n] ?? i.qty; if (i.received + 1e-9 < i.qty) short.push(i);
+    const k = d.site + "|" + normKey(i.name) + "|" + i.unit; S.stock[k] = {site: d.site, name: i.name, unit: i.unit, qty: (S.stock[k]?.qty || 0) + i.received}; });
+  d.status = "RECEIVED"; d.receivedAt = S.t;
+  if (short.length) {
+    const lines = short.map(i => `• ${i.name}: got ${q(i.received)} of ${q(i.qty)} ${i.unit} (${i.slipNo})`).join("\n");
+    const alert = `⚠️ *Short delivery at ${siteName(d.site)}* — ${d.no}${d.carrier ? ` (sent via ${d.carrier})` : ""}\n${lines}\nReported by Vijay.`;
+    for (const o of ["abbas","dad","krishna"]) say(o, alert);
+    say(p, `Recorded. Shortage reported to Abbas, Dad and Krishna.\n${lines}`);
+  } else { say("abbas", `✅ ${siteName(d.site)} confirmed delivery of ${d.no} (Vijay).`); say(p, `✅ Recorded. Stock for ${siteName(d.site)} updated.`); }
+  for (const sid of new Set(d.items.map(i => i.lineKey.split(":")[0]))) checkRecon(sid);
+}
+
+// ---------------- bill vs delivery ----------------
+function checkLines(slip, lines){
+  return lines.map(l => {
+    const k = lineKey(l), c = {l, billed:0, chal:0, rate:0, bills:[], sent:0, dsps:[], received:null, issues:[], waiting:[], toCome:[]};
+    const kinds = {};
+    for (const b of S.bills.filter(b => b.status === "RECORDED")) for (const bl of b.lines.filter(x => x.lineKey === k)) {
+      kinds[b.ref] = b.type; if (normUnit(bl.unit) !== normUnit(l.unit)) continue;
+      if (b.type === "CHALLAN") c.chal += bl.qty; else { c.billed += bl.qty; c.rate = bl.rate || c.rate; } }
+    const mixed = new Set(Object.values(kinds)).size > 1;
+    c.bills = Object.entries(kinds).map(([r,t]) => mixed ? `${t === "CHALLAN" ? "challan" : "bill"} ${r}` : r);
+    const rows = S.dsps.flatMap(d => d.items.filter(i => i.lineKey === k).map(i => ({d, i})));
+    rows.forEach(({d, i}) => { c.dsps.push(d.no + (d.carrier ? " " + d.carrier : "")); c.sent += i.qty; });
+    if (rows.length && rows.every(({d}) => d.status === "RECEIVED")) c.received = rows.reduce((a,{i}) => a + (i.received || 0), 0);
+    const bought = Math.max(c.billed, c.chal); c.bought = bought; const u = l.unit;
+    if (bought > l.qty + 1e-9) c.issues.push(`Bought ${q(bought)} ${u}; approved ${q(l.qty)}`);
+    if (c.sent && !bought) c.issues.push(`Sent ${q(c.sent)} ${u} with no shop bill or challan recorded`);
+    else if (bought && c.sent && c.sent + 1e-9 < bought) c.issues.push(`${q(bought - c.sent)} ${u} bought but not on a delivery slip`);
+    else if (bought && c.sent > bought + 1e-9) c.issues.push(`Sent ${q(c.sent)} ${u} but the shop's papers show ${q(bought)}`);
+    if (c.received !== null && c.received + 1e-9 < c.sent) c.issues.push(`Site received ${q(c.received)} of ${q(c.sent)} ${u}`);
+    if (!bought) c.waiting.push("no shop bill or challan yet"); else if (!c.billed) c.toCome.push("shop's bill with rates");
+    if (!c.sent) c.waiting.push("not on a delivery slip yet"); else if (c.received === null) c.toCome.push("site's confirmation");
+    c.status = c.issues.length ? "ISSUE" : c.waiting.length ? "WAITING" : "OK";
+    return c;
+  });
+}
+function reconStage(cs){ if (!cs.length || !cs.every(c => c.bought > 0 && c.sent > 0)) return ""; return "sent" + (cs.every(c => c.received !== null) ? "+received" : "") + (cs.every(c => c.billed) ? "+billed" : ""); }
+function reconText(slip, cs, title){
+  const n = {OK:0, ISSUE:0, WAITING:0}; cs.forEach(c => n[c.status]++);
+  const out = [`🔎 *${title || slip.no} — bill vs delivery*` + (title ? ` (${slip.no})` : ""),
+    [n.OK ? `✅ ${n.OK} match` : "", n.ISSUE ? `⚠️ ${n.ISSUE} to check` : "", n.WAITING ? `⏳ ${n.WAITING} waiting` : ""].filter(Boolean).join(" · ") || "nothing approved"];
+  const icon = {OK:"✅", ISSUE:"⚠️", WAITING:"⏳"};
+  for (const sc of SITES.map(s => s.code)) {
+    const rows = cs.filter(c => c.l.site === sc); if (!rows.length) continue;
+    out.push("", `📍 *${siteName(sc).toUpperCase()}*`);
+    for (const c of rows) {
+      out.push(`${icon[c.status]} ${c.l.ref} ${c.l.name} — ${q(c.l.qty)} ${c.l.unit} (${c.l.vendor})`);
+      const papers = c.bills.length ? ` (${c.bills.join(", ")})` : ""; const facts = [];
+      if (c.billed) facts.push(`billed ${q(c.billed)}` + (c.rate ? ` × ${inr(c.rate)}` : "") + papers); else if (c.chal) facts.push(`shop challan ${q(c.chal)}${papers}`);
+      if (c.sent) facts.push(`sent ${q(c.sent)} (${c.dsps.join(", ")})`);
+      if (c.received !== null) facts.push(`received ${q(c.received)}`);
+      if (facts.length) out.push("    " + facts.join(" · "));
+      out.push(...c.issues.map(i => `    ⚠️ ${i}`));
+      if (c.waiting.length && !c.issues.length) out.push("    ⏳ " + c.waiting.join(", ")); else if (c.toCome.length) out.push(`    _still to come: ${c.toCome.join(", ")}_`);
+    }
+  }
+  if (n.ISSUE) out.push("", "Ask Abbas about the ⚠️ lines before paying the shop.");
+  else if (reconStage(cs) === "sent+received+billed") out.push("", "✔ Everything approved was billed, sent and received.");
+  else { const conf = cs.filter(c => c.toCome.includes("site's confirmation")).length, rates = cs.filter(c => c.toCome.includes("shop's bill with rates")).length;
+    const more = [conf ? `site confirmation for ${conf}` : "", rates ? `shop's bill with rates for ${rates}` : ""].filter(Boolean); if (more.length) out.push("", "Still to come: " + more.join(" · ") + "."); }
+  return out.join("\n");
+}
+function checkRecon(slipId){
+  const slip = getSlip(slipId); if (!slip || !["APPROVED","PARTIAL"].includes(slip.status)) return;
+  for (const ind of S.indents.filter(i => i.slipId === slipId)) {
+    const cs = checkLines(slip, indentLines(ind)); const st = reconStage(cs);
+    if (!st || S.recon[ind.no] === st) continue;
+    S.recon[ind.no] = st;
+    const text = reconText(slip, cs, `${ind.no} ${ind.vendor}`);
+    for (const o of ["dad","krishna","abbas"]) say(o, text, {tag:"recon"});
+  }
+}
+function sendRecon(p, num){
+  const slip = slipByNum(num);
+  if (!slip || !["APPROVED","PARTIAL"].includes(slip.status)) return say(p, `PS-${pad(num)} is not an approved slip.`);
+  say(p, reconText(slip, checkLines(slip, slip.lines.filter(l => l.status === "APPROVED"))));
+}
+function reportText(){
+  const appr = S.slips.filter(s => ["APPROVED","PARTIAL"].includes(s.status));
+  const billedBy = {}; for (const b of S.bills.filter(b => b.status === "RECORDED" && b.type === "BILL")) billedBy[b.vendor] = (billedBy[b.vendor]||0) + (b.total || b.lines.reduce((a,l) => a + l.amount, 0) + b.tax);
+  const lines = ["📊 *This month so far* (demo)", `Approved: *${inr(appr.reduce((a,s) => a + slipTotal(s, true), 0))}* across ${appr.length} slip(s) _(estimated from last rates)_`];
+  if (Object.keys(billedBy).length) lines.push("On credit (shop bills recorded): " + Object.entries(billedBy).map(([v,t]) => `${v} ${inr(t)}`).join(" · "));
+  const unb = S.indents.filter(i => i.status === "OPEN"); if (unb.length) lines.push(`Indents not billed yet: ${unb.map(i => i.no).join(", ")}`);
+  lines.push(`Waiting for approval: ${S.slips.filter(s => s.status === "PENDING").length}`);
+  const notSent = appr.flatMap(s => s.lines.filter(l => l.status === "APPROVED" && !dispatchOf(l))).length; lines.push(`Approved but not yet sent: ${notSent} line(s)`);
+  const sh = S.dsps.flatMap(d => d.items.filter(i => i.received !== null && i.received < i.qty)).length; if (sh) lines.push(`⚠️ Short deliveries: ${sh}`);
+  return lines.join("\n");
+}
+function stockText(){
+  const rows = Object.values(S.stock).filter(r => r.qty);
+  if (!rows.length) return "📦 *Stock*\nNo stock recorded yet. Stock is added when deliveries are confirmed.";
+  return "📦 *Stock*\n" + SITES.map(st => { const r = rows.filter(x => x.site === st.code); return r.length ? `\n📍 *${st.name}*\n` + r.map(x => `${x.name} — ${q(x.qty)} ${x.unit}`).join("\n") : ""; }).join("");
+}
+
+// ---------------- role handlers ----------------
+async function asLogistics(p, m, text, low){
+  const c = conv(p);
+  if (c?.s === "AWAIT_SITE" && m.kind === "text") { const st = findSite(low); if (st) return siteChosen(p, st.code); setConv(p, null); }
+  if (m.forwarded) return logForwarded(p, m, text);
+  if (m.kind === "paper" || m.kind === "image") return m.paper?.kind === "list" ? logPaperList(p, m) : billInput(p, m);
+  if (/^(bill|invoice|cash ?memo|challan)\b/i.test(low) && text.includes("\n")) return billInput(p, m);
+  if (UPDATE_RE.test(low)) return updateReqs(p);
+  if (/^(list|open|items|requirements?)$/.test(low)) return openList(p);
+  if (RECON_RE.test(low) && slipNum(low)) return sendRecon(p, slipNum(low));
+  if (/^(report|summary|spend)$/.test(low)) return say(p, reportText());
+  if (/^(slips|status)$/.test(low)) return slipStatus(p);
+  if (/^(stock)$/.test(low)) return say(p, stockText());
+  if (/^(pending)$/.test(low)) return showPending(p);
+  if (/^(edit|change|revise|withdraw)\b/.test(low) && slipNum(low)) return withdrawSlip(p, slipNum(low));
+  if (DELIVERY_RE.test(low)) { if (slipNum(low)) return dispatchSlip(p, text); if (/\b[nkd]\d+\b/i.test(text)) return dispatchByRefs(p, text); }
+  if (DISPATCH_POST_RE.test(low) && !/\b[nkd]\d+\b/i.test(text)) return dispatchPost(p, text);
+  if (editOpenItem(p, text)) return;
+  const sm = /^\s*([a-z ]{3,20})\s*:\s*([\s\S]+)$/i.exec(text);
+  if (sm && findSite(sm[1])) { const parsed = await parseRequisition(sm[2], m.kind === "voice"); if (parsed.items.length) return finishForward(p, findSite(sm[1]).code, parsed.items, sm[2], "typed", parsed); }
+  if (m.kind === "voice" && !/\b[nkd]\d+\b/i.test(text)) {
+    const parsed = await parseRequisition(text, true);
+    if (parsed.items.length) { const st = findSiteInText(text) || parsed.site; if (st) return finishForward(p, st.code, parsed.items, text, "voice", parsed); }
+  }
+  return slipInput(p, text);
+}
+async function asAccounts(p, m, text, low){
+  if (m.kind === "paper" || m.kind === "image") return billInput(p, m);
+  if (m.kind === "voice") return say(p, "Please send the shop's bill or challan as a 📷 photo (📎), or type it like:\n_Bill 4521 Om Traders_\n_Cement 50 bag 410_");
+  if (/^(bill|invoice|cash ?memo|challan)\b/i.test(low) && text.includes("\n")) return billInput(p, m);
+  if (officeCommand(p, low)) return;
+  say(p, helpText(p));
+}
+function officeCommand(p, low){
+  if (UPDATE_RE.test(low)) { updateReqs(p); return true; }
+  if (RECON_RE.test(low) && slipNum(low)) { sendRecon(p, slipNum(low)); return true; }
+  if (/^(report|summary|spend)$/.test(low)) { say(p, reportText()); return true; }
+  if (/^(pending|slips)$/.test(low)) { showPending(p); return true; }
+  if (/^(stock)$/.test(low)) { say(p, stockText()); return true; }
+  if (/^(list)$/.test(low)) { openList(p); return true; }
+  return false;
+}
+async function asApprover(p, m, text, low){
+  const voice = m.kind === "voice";
+  if (m.kind === "paper" || m.kind === "image") return say(p, "I read your text and voice replies. Tap a button, or reply to the slip.");
+  if (!voice && UPDATE_RE.test(low)) { setConv(p, null); return updateReqs(p); }
+  const c = conv(p);
+  if (c?.s === "QUERY") { setConv(p, null); const slip = getSlip(c.slipId); const d = readDecision(text, slip.lines.length); if (["APPROVE_ALL","REJECT_ALL","PARTIAL"].includes(d.kind)) return approverText(p, slip.id, c.version, text, voice); return relayQuery(p, slip, text); }
+  if (c?.s === "PARTIAL" || c?.s === "VOICE") { const d = readDecision(text, 1); if (d.kind === "APPROVE_ALL" || d.kind === "REJECT_ALL") return confirmPending(p, d.kind === "APPROVE_ALL", c.slipId, c.version); setConv(p, null); }
+  if (c?.s === "NOTE") { if (readDecision(text, 1).kind === "APPROVE_ALL") return noteDecision(p, true, c.slipId, c.version); setConv(p, null); }
+  if (/^(pending|slips|baki|baaki)$/.test(low)) return showPending(p);
+  if (/^(report|summary|spend|hisab)$/.test(low)) return say(p, reportText());
+  if (RECON_RE.test(low) && slipNum(low)) return sendRecon(p, slipNum(low));
+  if (/^(stock)$/.test(low)) return say(p, stockText());
+  const num = slipNum(text);
+  if (num) { const s = slipByNum(num); if (!s) return say(p, `There's no slip PS-${pad(num)}.`); return approverText(p, s.id, s.version, stripSlip(text), voice); }
+  const pend = S.slips.filter(s => s.status === "PENDING");
+  if (pend.length === 1) return approverText(p, pend[0].id, pend[0].version, text, voice);
+  if (!pend.length) return say(p, "Nothing is waiting for your approval right now. Send *report* for this month's spend.");
+  say(p, `${pend.length} slips are waiting:\n${pend.map(s => `• ${s.no} — ${inr(slipTotal(s))}`).join("\n")}\n\nPlease *reply on the slip's message* (tap ↩), or include the number, e.g. *yes PS-2*.`);
+}
+function confirmPending(p, yes, slipId, version){
+  const c = conv(p); setConv(p, null);
+  if (!c || !["PARTIAL","VOICE"].includes(c.s) || c.slipId !== slipId || c.version !== version) return say(p, "That question has expired. Please reply on the slip again.");
+  const slip = getSlip(slipId);
+  if (!yes) return say(p, `↩️ Cancelled. ${slip.no} is still waiting — reply on it when ready.`);
+  if (slip.status !== "PENDING" || slip.version !== version) return say(p, `${slip.no} changed in the meantime; nothing was done. Reply on the latest copy.`);
+  finalize(p, slip, new Set(c.approve), c.text, "");
+}
+function noteDecision(p, approve, slipId, version){
+  const c = conv(p);
+  if (!c || c.s !== "NOTE" || c.slipId !== slipId || c.version !== version) return say(p, "That question has expired. Please reply on the slip again.");
+  setConv(p, null); const slip = getSlip(slipId);
+  if (!approve) return relayQuery(p, slip, c.text);
+  if (slip.status !== "PENDING" || slip.version !== version) return say(p, `${slip.no} changed in the meantime; nothing was done.`);
+  finalize(p, slip, new Set(slip.lines.map(l => l.lineNo)), c.text, c.text);
+}
+async function asEngineer(p, m, text, low){
+  const c = conv(p);
+  if (c?.s === "GRN") return grnDetail(p, text, c.dsp);
+  if (c?.s === "AWAIT_SITE" && m.kind === "text") { const st = findSite(low); if (st) return siteChosen(p, st.code); setConv(p, null); }
+  if (/^(status|my requests|requests)$/.test(low)) return engStatus(p);
+  if (/^(received|deliveries|delivery)$/.test(low)) return deliveriesDue(p);
+  if (/^(stock)$/.test(low)) return say(p, stockText());
+  let items, st;
+  if (m.kind === "paper" && m.paper.kind === "list") { items = m.paper.lines.map(l => ({name:l.name, key:normKey(l.name), qty:l.qty, unit:l.unit})); st = site(m.paper.site); }
+  else if (m.kind === "image") return say(p, "Post photos of lists in the Kailash Material group, or type the list here.");
+  else { const parsed = await parseRequisition(text, m.kind === "voice"); items = parsed.items; st = findSiteInText(text) || parsed.site;
+    if (!items.length) return say(p, "I couldn't find any materials in that message.\nSend like:\n_Nicobar: cement 50 bag_\n_sand 3 truck_\nOr post it in the Kailash Material group as usual."); }
+  if (!st) { setConv(p, "AWAIT_SITE", {items, text}); return buttons(p, `Which site is this list for?\n_${(text.split("\n")[0] || "photo").slice(0,60)}_`, SITES.map(s => [`SITE:${s.code}`, s.name])); }
+  engDraft(p, st.code, items, text);
+}
+function engDraft(p, code, items, text){
+  setConv(p, "DRAFT", {site: code, items, text});
+  say(p, [`📋 *Requirement – ${siteName(code)}* (draft, not sent yet)`, "", ...items.map((i, n) => `${n+1}. ${i.name} — ${q(i.qty)} ${normUnit(i.unit)}`)].join("\n"));
+  buttons(p, "Is this list correct? You can also just send the list again with changes.", [["RQ_OK:1", "✅ Confirm"], ["RQ_X:1", "❌ Cancel"]]);
+}
+function engStatus(p){
+  const label = {OPEN:"⏳ waiting for a purchase slip", IN_SLIP:"🧾 waiting for approval", ORDERED:"✅ approved", REJECTED:"❌ not approved", SENT:"📦 already sent", DROPPED:"✖️ not needed", CANCELLED:"removed"};
+  const rows = S.reqs.filter(r => r.status === "SUBMITTED").flatMap(r => r.items.map(i => `${i.ref} ${i.name} ${q(i.qty)} ${i.unit} — ${label[i.status] || i.status}`));
+  say(p, rows.length ? "📋 *Your open requirements*\n" + rows.join("\n") : "No open requirements for your sites.");
+}
+function deliveriesDue(p){
+  const open = S.dsps.filter(d => d.status === "OPEN");
+  if (!open.length) return say(p, "No deliveries due for your sites.");
+  open.forEach(d => buttons(p, dispatchText(d, false), [[`GR_ALL:${d.no}`, "✅ All received"], [`GR_SHORT:${d.no}`, "⚠️ Short/damaged"]], {tag:"grn", entity:`dsp:${d.no}`}));
+}
+async function onQuote(p, m, qm, text){
+  const ent = qm.entity || "";
+  if (ent.startsWith("bill:") && (p === "dad" || p === "krishna")) {
+    say("abbas", `💬 *${PEOPLE[p].name} on ${ent.slice(5)}:*\n${text}`); say(p, "Sent to Abbas."); return true;
+  }
+  if (p === "dad" && ent.startsWith("slip:")) { const [, id, ver] = ent.split(":"); approverText(p, id, +ver || getSlip(id)?.version, text, m.kind === "voice"); return true; }
+  if (p === "abbas" && qm.tag === "query" && ent.startsWith("slip:")) {
+    const slip = getSlip(ent.split(":")[1]);
+    say("dad", `💬 *Abbas replied about ${slip.no}:*\n${text}\n\n_Reply to this message to answer, or say yes / no to decide._`, {entity: ent, tag:"approval"});
+    say(p, "Sent to Dad."); return true;
+  }
+  if (p === "eng" && qm.tag === "grn" && ent.startsWith("dsp:")) { const d = S.dsps.find(x => x.no === ent.slice(4)); if (d && d.status === "OPEN") { await grnDetail(p, text, d.no); return true; } }
+  return false;
+}
+function onButton(p, m){
+  const [action, ...args] = m.buttonId.split(":");
+  const allowed = {eng:["RQ_OK","RQ_X","GR_ALL","GR_SHORT","SITE"], abbas:["SL_SEND","SL_EDIT","SL_X","SITE","BL_OK","BL_X"], krishna:["IN_PRINT","BL_OK","BL_X"], dad:["AP_YES","AP_NO","AP_ASK","AP_PYES","AP_PNO","AP_NOTE","AP_QRY"]}[p];
+  if (!allowed.includes(action)) return say(p, "That button isn't for you.");
+  if (action === "SITE") return siteChosen(p, args[0], args[1]);
+  if (action === "RQ_OK" || action === "RQ_X") {
+    const c = conv(p); if (!c || c.s !== "DRAFT") return say(p, "This list was already sent or cancelled.");
+    setConv(p, null);
+    if (action === "RQ_X") return say(p, "❌ List cancelled. Send a new one any time.");
+    const req = createReq(c.site, c.items, "direct", c.text, "engineer");
+    say(p, `✅ Sent to Abbas as *${req.no}*.\nYou'll get a message when the material is dispatched.`);
+    say("abbas", `📥 *New requirement from Vijay*\n\n📋 *Requirement – ${siteName(req.site)}* (${req.no})\n\n${req.items.map(itemLine).join("\n")}\n\nReply *list* to see all open items.` + (freshReqs(req.site).length > 1 ? `\n${siteName(req.site)} now has more than one requisition. Send *update* to make one slip per site.` : ""));
+    return;
+  }
+  if (action === "GR_ALL" || action === "GR_SHORT") return grnButton(p, action, args[0]);
+  if (action.startsWith("SL_")) {
+    const slip = getSlip(args[0]); if (!slip) return say(p, "That slip isn't yours.");
+    if (slip.status !== "DRAFT") return say(p, `${slip.no} is already ${slip.status.toLowerCase()}.`);
+    if (action === "SL_EDIT") return say(p, `Send the change, e.g. "N1 Hira Metals", "N2 not available".`);
+    if (action === "SL_X") { slip.status = "CANCELLED"; return say(p, `🗑 ${slip.no} discarded.`); }
+    return submitSlip(p, slip);
+  }
+  if (action === "BL_OK" || action === "BL_X") {
+    const bill = S.bills.find(b => b.ref === args[0]);
+    if (!bill || bill.by !== p) return say(p, "That bill isn't yours.");
+    if (bill.status !== "DRAFT") return say(p, `${bill.ref} is already ${bill.status.toLowerCase()}.`);
+    if (action === "BL_X") { bill.status = "CANCELLED"; return say(p, `🗑 ${bill.ref} discarded. Send the paper again when ready.`); }
+    return recordBill(p, bill);
+  }
+  if (action === "IN_PRINT") return indentsPrinted(p, args[0]);
+  const slip = getSlip(args[0]), version = +args[1];
+  if (!slip) return say(p, "I can't find that slip.");
+  if (["AP_NOTE","AP_QRY","AP_PYES","AP_PNO"].includes(action)) {
+    const c = conv(p); if (!c || c.slipId !== slip.id || c.version !== version) return say(p, "That question has expired. Please reply on the slip again.");
+    if (action === "AP_NOTE" || action === "AP_QRY") return noteDecision(p, action === "AP_NOTE", slip.id, version);
+    return confirmPending(p, action === "AP_PYES", slip.id, version);
+  }
+  if (action === "AP_YES") return approverDecides(p, slip, version, {kind:"APPROVE_ALL"}, "✅ Approve all (button)");
+  if (action === "AP_NO") return approverDecides(p, slip, version, {kind:"REJECT_ALL"}, "❌ Reject (button)");
+  if (action === "AP_ASK") { setConv(p, "QUERY", {slipId: slip.id, version}); return say(p, `Type your question about ${slip.no} — I'll send it to Abbas.`); }
+}
+function helpText(p){
+  const office = "• *update* — one requisition slip per site\n• *match PS-1* — shop bill vs delivery slip vs what the site received";
+  return {
+    eng: "🙏 Namaste Vijay. Sites: *Nicobar, Kamorta, Diglipur*\n\n• Keep posting requirements in the Kailash Material group — Abbas forwards them to me.\n• Or send your list here (say the site, e.g. _Nicobar: cement 50 bag_).\n• When material is sent you get the *delivery slip*; tap *All received* or *Short/damaged*.\n• *status* — your requirements   • *received* — deliveries due   • *stock*",
+    abbas: "🙏 Namaste Abbas.\n\n*1. Requirements* — *forward* site posts from the group to me (tap ↪).\n• *update* — one requisition slip per site   • *list* — all open items\n• _N12 60 bag_ / _remove N12_ — fix an item\n*2. Purchase slip* — say the shop per item: _N1 N2 Om Traders_, _N3 not available_. Then 📤 *Send for approval*.\n*3. Indent* — after approval you get one per shop; Krishna prints them.\n*4. Bill* — give the shop's bill or challan to Krishna, or send a 📷 photo (📎).\n*5. Delivery slip* — _dispatch N1 N2 MV Campbell Bay_ (one line per ship or bus).\n• *edit PS-1* — pull back a slip   • *match PS-1* · *slips* · *stock*",
+    krishna: "🙏 Namaste Krishna.\n\n• When Dad approves, you get the *indents* in one PDF — print, hand to Abbas, tap 🖨 *Printed*.\n• Send me each *shop bill or challan* (📎 → photo or sample paper). I check it against the indent; tap ✅ *Record*.\n• You get the delivery slips and the bill-vs-delivery check.\n" + office + "\n• *report* · *pending*",
+    dad: "🙏 Namaste.\n\nPurchase slips come to you here with a PDF. Reply to the slip:\n• *yes* — approve everything\n• *yes, check the cement rate* — approve with a note (one confirm tap; printed on the indents)\n• *no* — reject\n• *3 no* — approve all except line 3\n• *only 1 2* — approve only lines 1 and 2\n• anything else — goes to Abbas as your question\n\n" + office + "\n• *pending* · *report*",
+  }[p];
+}
+
+// =====================================================================================================
+// Documents (the "PDFs") — rendered as paper in a viewer
+// =====================================================================================================
+const CO = {name:"Kailash Engineering Company", addr:"22, Deshmesh Market, Port Blair, Andaman and Nicobar Islands"};
+function docHead(title, rightLines){ return `<div class="ph"><div class="co"><b>${esc(CO.name)}</b><small>${esc(CO.addr)}</small></div><div class="dt"><b>${esc(title)}</b>${rightLines.map(r => `<span>${r}</span>`).join("<br>")}</div></div>`; }
+function fakeQR(seed){
+  let h = 0; for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 2654435761) >>> 0;
+  const n = 21; let cells = ""; const finder = (x,y) => (x<7&&y<7)||(x>=n-7&&y<7)||(x<7&&y>=n-7);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    let on;
+    if (finder(x,y)) { const fx = x < 7 ? x : x-(n-7), fy = y < 7 ? y : y-(n-7); on = fx===0||fx===6||fy===0||fy===6||(fx>=2&&fx<=4&&fy>=2&&fy<=4); }
+    else { h = Math.imul(h ^ (x*31+y), 2246822519) >>> 0; on = (h >>> 13) & 1; }
+    if (on) cells += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+  }
+  return `<svg class="qr" viewBox="-1 -1 23 23" role="img" aria-label="Verification QR (illustration)"><rect x="-1" y="-1" width="23" height="23" fill="#fff"/><g fill="#111">${cells}</g></svg>`;
+}
+function docReqSlip(s, rep, asked){
+  return `<div class="pdf">${docHead("REQUISITION SLIP", [s.no, "Compiled " + whenStr(S.t)])}
+  <h3>${esc(s.st.name.toUpperCase())} · ${s.items.length} items</h3><div style="color:#6B7280;font-size:11px">Compiled from ${asked.length} message(s): ${esc(asked.map(([r,t]) => whenStr(t) + (r !== s.no ? ` (${r})` : "")).join(", "))}</div>
+  <table><thead><tr><th>Ref</th><th>Item</th><th class="n">Qty</th><th>Asked</th><th>Note</th></tr></thead><tbody>
+  ${s.items.map(i => `<tr><td><b>${esc(i.ref)}</b></td><td>${esc(i.name)}</td><td class="n">${q(i.qty)} ${esc(i.unit)}</td><td>${esc(whenStr(i.askedAt))}</td><td class="flag">${esc([i.note, rep[i.id]].filter(Boolean).join(" · "))}</td></tr>`).join("")}
+  </tbody></table><div style="color:#6B7280;font-size:11px">Next: logistics says which shop for each item; the purchase slip then goes for approval.</div></div>`;
+}
+function docSlip(slip){
+  const decided = ["APPROVED","PARTIAL","REJECTED"].includes(slip.status);
+  const banner = {APPROVED:["APPROVED FOR PURCHASE","#15803D"], PARTIAL:["PARTLY APPROVED — BUY ONLY THE LINES MARKED APPROVED","#15803D"], REJECTED:["REJECTED — DO NOT PURCHASE","#B91C1C"]}[slip.status] || ["PENDING APPROVAL — NOT VALID FOR PURCHASE","#B45309"];
+  let rows = "";
+  for (const st of SITES) { const ls = slip.lines.filter(l => l.site === st.code), ns = slip.notes.filter(n => n.site === st.code); if (!ls.length && !ns.length) continue;
+    rows += `<tr><td colspan="6"><b>${esc(st.name.toUpperCase())}</b></td></tr>`;
+    for (const l of ls) rows += `<tr style="${l.status === "REJECTED" ? "color:#9CA3AF;text-decoration:line-through" : ""}"><td>${l.lineNo}</td><td>${esc(l.name)} <span style="color:#6B7280">(${esc(l.ref)})</span>${l.flags.map(f => `<div class="flag">[!] ${esc(f)}</div>`).join("")}</td><td class="n">${q(l.qty)} ${esc(l.unit)}</td><td>${esc(l.vendor)}</td><td class="n">${l.last ? inr(l.last.rate) : "—"}</td><td>${decided ? (l.status === "APPROVED" ? "Approved" : "Not approved") : ""}</td></tr>`;
+    for (const n of ns) rows += `<tr style="color:#6B7280"><td></td><td colspan="5">${esc(n.ref)} ${esc(n.name)} — ${NOTE_WORDS[n.action]}${n.remark ? ": " + esc(n.remark) : ""}</td></tr>`; }
+  const sig = slip.status === "APPROVED" || slip.status === "PARTIAL"
+    ? `<div class="sig"><div><div style="font-size:10px;color:#6B7280;font-weight:700">APPROVED AND DIGITALLY SIGNED BY</div><div class="nm">Dad</div><div style="font-size:11px">Approved on WhatsApp at ${esc(whenStr(slip.decidedAt))} · Reply: “${esc(slip.decisionText)}”</div>${slip.remark ? `<div class="notebx"><b>Note:</b> ${esc(slip.remark)}</div>` : ""}<div style="font-family:var(--f-mono);font-size:12px;margin-top:4px">Verification code ${esc(slip.code)}</div></div><div style="display:flex;gap:10px;align-items:center"><div class="stamp"><div><small>APPROVED</small>D<small>${esc(whenStr(slip.decidedAt))}</small></div></div>${fakeQR(slip.code)}</div></div>`
+    : slip.status === "REJECTED" ? `<div class="sig" style="border-color:#B91C1C"><div><b>Rejected by Dad</b> at ${esc(whenStr(slip.decidedAt))}</div></div>` : `<div class="sig" style="border-color:#B45309"><div><b>Awaiting approval.</b> Sent to Dad on WhatsApp. Not valid for purchase until re-issued with a signature and verification code.</div></div>`;
+  return `<div class="pdf">${docHead("PURCHASE SLIP", [slip.no + ` · v${slip.version}`, "Prepared by Abbas"])}<div class="banner" style="background:${banner[1]}">${banner[0]}</div>
+  <table><thead><tr><th>#</th><th>Item</th><th class="n">Qty</th><th>Shop</th><th class="n">Last rate</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+  <div><b>Est. value: ${inr(slipTotal(slip, decided))}</b> <span style="color:#6B7280;font-size:11px">(last rates paid; actual prices come from the shop bills)</span></div>${sig}</div>`;
+}
+function docIndents(inds){
+  return `<div class="pdf">${inds.map((ind, k) => { const ls = indentLines(ind); const slip = getSlip(ind.slipId);
+    return `${k ? `<div class="pgbreak"><span>page ${k+1}</span></div>` : ""}${docHead("PURCHASE INDENT", [ind.no, "Valid 7 days"])}<div class="banner" style="background:#15803D">APPROVED PURCHASE ORDER — SUPPLY ON CREDIT</div>
+    <div style="font-size:10px;color:#6B7280;font-weight:700">TO</div><div style="font-family:var(--f-head);font-size:20px;font-weight:800">${esc(ind.vendor)}</div>
+    <p style="margin:4px 0 8px">Please supply the items below to our representative <b>Abbas</b> (Logistics) on credit, against this indent. Bill to <b>${esc(CO.name)}</b>. Please write <b>${esc(ind.no)}</b> on your bill or challan.</p>
+    <table><thead><tr><th>#</th><th>Item</th><th class="n">Qty</th><th>Unit</th><th>For site</th></tr></thead><tbody>${ls.map((l,i) => `<tr><td>${i+1}</td><td>${esc(l.name)}</td><td class="n">${q(l.qty)}</td><td>${esc(l.unit)}</td><td>${esc(siteName(l.site))}</td></tr>`).join("")}</tbody></table>
+    ${slip.remark ? `<div class="notebx"><b>NOTE FROM DAD:</b> ${esc(slip.remark)}</div>` : ""}
+    <p style="font-size:11.5px"><b>Supply only these items and quantities.</b> Anything not on this indent needs a new approval. Scan the QR code to check that the indent is genuine and not already supplied. <i>No prices: the shop bills at its rate, and the bill is checked against this indent.</i></p>
+    <div class="sig"><div><div style="font-size:10px;color:#6B7280;font-weight:700">APPROVED AND DIGITALLY SIGNED BY</div><div class="nm">Dad</div><div style="font-size:11px">Approved on WhatsApp at ${esc(whenStr(slip.decidedAt))} (purchase slip ${esc(slip.no)})</div><div style="font-family:var(--f-mono);font-size:12px;margin-top:4px">Verification code ${esc(ind.code)}</div></div><div style="display:flex;gap:10px;align-items:center"><div class="stamp"><div><small>APPROVED</small>D<small>${esc(whenStr(slip.decidedAt))}</small></div></div>${fakeQR(ind.code)}</div></div>`; }).join("")}</div>`;
+}
+function docDelivery(d){
+  return `<div class="pdf">${docHead("DELIVERY SLIP", [d.no, whenStr(d.created)])}<div style="font-size:10px;color:#6B7280;font-weight:700">TO SITE</div><div style="font-family:var(--f-head);font-size:20px;font-weight:800">${esc(siteName(d.site))} · Vijay</div>
+  <p><b>Sent by:</b> ${esc(d.carrier || "not stated")}<br><b>Dispatched by:</b> Abbas</p>
+  <table><thead><tr><th>#</th><th>Ref</th><th>Item</th><th class="n">Qty</th><th>Shop / slip</th><th class="n">Received</th></tr></thead><tbody>${d.items.map(i => `<tr><td>${i.n}</td><td>${esc(i.ref)}</td><td>${esc(i.name)}</td><td class="n">${q(i.qty)} ${esc(i.unit)}</td><td>${esc(i.vendor)} · ${esc(i.slipNo)}</td><td class="n">____</td></tr>`).join("")}</tbody></table>
+  <p style="font-size:11px;color:#6B7280">On arrival the site confirms on WhatsApp: All received, or Short/damaged with what actually came. Shortages go to Abbas, Dad and Krishna at once.</p></div>`;
+}
+function openDoc(d){
+  let html = d.html || "<div class='pdf'>Document</div>";
+  if (d.type === "print" && S.indents.some(i => i.slipId === d.slipId && i.printed)) html = html.replace('<div class="pdf">', '<div class="pdf"><div class="printed">PRINTED · HANDED TO ABBAS</div>');
+  if (d.type === "indent" && S.indents.find(i => i.no === d.ind)?.status === "BILLED") html = html.replace('<div class="pdf">', '<div class="pdf"><div class="wm">SUPPLIED</div>');
+  $("#mTitle").textContent = d.name; $("#mBody").innerHTML = html; $("#modal").hidden = false; $("#mClose").focus();
+}
+
+// =====================================================================================================
+// Sample papers (bills, challans, handwritten lists) — the 📎 sheet
+// =====================================================================================================
+function paperFor(ind, variant){
+  const ls = indentLines(ind);
+  const lines = ls.map(l => ({name: l.name, qty: l.qty, unit: l.unit, rate: Math.round(guessRate(l.name, l.unit) * (variant === "challan" ? 0 : 1) * 100) / 100}));
+  if (variant === "extra" && lines.length) { const L = lines[lines.length-1]; L.qty = Math.ceil(L.qty * 1.2); }
+  if (variant === "higher" && lines.length) lines[0].rate = Math.round(lines[0].rate * 1.12);
+  if (variant === "unapproved") lines.push({name:"Paint brush 4 inch", qty:6, unit:"nos", rate:85});
+  if (variant === "monthend") lines.forEach(l => l.rate = Math.round(guessRate(l.name, l.unit) * 1.04));
+  const base = ({"Om Traders":4500, "Hira Metals":9000}[ind.vendor] || 7000) + S.indents.indexOf(ind) * 10;
+  const no = variant === "challan" ? String(70 + S.indents.indexOf(ind)) : String(base + ({match:1, extra:2, higher:3, unapproved:4, monthend:5}[variant] || 0));
+  const total = variant === "challan" ? 0 : Math.round(lines.reduce((a,l) => a + l.qty*l.rate, 0) * 100) / 100;
+  return {kind: variant === "challan" ? "challan" : "bill", vendor: ind.vendor, no, lines, total, tax:0, indent: ind.no};
+}
+const LIST_PAPERS = [
+  {site:"DIG", label:"Diglipur list", lines:[{name:"Welding goggles", qty:10, unit:"nos"}, {name:"Gitti 20mm", qty:4, unit:"brass"}]},
+  {site:"NIC", label:"Nicobar list", lines:[{name:"Cement OPC 53", qty:40, unit:"bag"}, {name:"TMT 12mm", qty:2, unit:"mt"}]},
+  {site:"KAM", label:"Kamorta list", lines:[{name:"Shuttering ply", qty:20, unit:"sheet"}, {name:"Binding wire", qty:25, unit:"kg"}]},
+];
+function paperHTML(pp){
+  if (pp.kind === "list") return `<div class="paper"><div class="ph">${esc(siteName(pp.site))} site — material</div><table>${pp.lines.map((l,i) => `<tr><td>${i+1})</td><td>${esc(l.name)}</td><td class="n">${q(l.qty)} ${esc(l.unit)}</td></tr>`).join("")}</table></div>`;
+  const ch = pp.kind === "challan";
+  return `<div class="paper"><div class="ph">${esc(pp.vendor || "Shop")}</div><div class="pk"><span>${ch ? "DELIVERY CHALLAN" : "CASH / CREDIT MEMO"} No. ${esc(pp.no)}</span><span>${pp.indent ? "Ref " + esc(pp.indent) : ""}</span></div>
+  <table>${pp.lines.map(l => `<tr><td>${esc(l.name)}</td><td class="n">${q(l.qty)} ${esc(l.unit)}</td>${ch ? "" : `<td class="n">@ ${q(l.rate)}</td><td class="n">${q(Math.round(l.qty*l.rate))}</td>`}</tr>`).join("")}</table>
+  ${ch ? `<div class="ptot" style="font-weight:400">Received in good condition ________</div>` : `<div class="ptot">Total ₹ ${q(pp.total)}</div>`}</div>`;
+}
+
+// =====================================================================================================
+// Rendering
+// =====================================================================================================
+const ICON = {
+  back:`<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z"/></svg>`,
+  mic:`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></svg>`,
+  send:`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg>`,
+  clip:`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.5 6.5v10.6a4.5 4.5 0 0 1-9 0V5a3 3 0 0 1 6 0v10.5a1.5 1.5 0 0 1-3 0V6.5H9v9a3 3 0 0 0 6 0V5a4.5 4.5 0 0 0-9 0v12.1a6 6 0 0 0 12 0V6.5z"/></svg>`,
+  ticks:`<svg viewBox="0 0 16 11" aria-hidden="true"><path fill="#53BDEB" d="M11.1.6 4.7 7 2 4.3.9 5.4 4.7 9.2l7.5-7.5zm3.3 0L8 7l-.8-.8-1.1 1.1L8 9.2l7.5-7.5z"/></svg>`,
+  play:`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>`,
+  pause:`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>`,
+  reply:`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>`,
+  fwd:`<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z"/></svg>`,
+  trash:`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg>`,
+  signal:`<svg viewBox="0 0 34 10" fill="currentColor" aria-hidden="true"><rect x="0" y="6" width="3" height="4"/><rect x="5" y="4" width="3" height="6"/><rect x="10" y="2" width="3" height="8"/><rect x="15" y="0" width="3" height="10"/><rect x="22" y="1" width="10" height="8" rx="1.5" fill="none" stroke="currentColor"/><rect x="23.5" y="2.5" width="6" height="5"/></svg>`,
+};
+const chatMeta = (p, chat) => chat === "group"
+  ? {name:"Kailash Material", sub:"Vijay, Abbas, Dad, Chandramohan, Sidhu, Tambi Uncle", av:`<span class="avatar av-group">KM</span>`}
+  : {name:"KEC Purchase Desk", sub: UI.typing[p] ? "typing…" : "Business account", av:`<span class="avatar av-bot">KEC</span>`, typing: UI.typing[p]};
+function phoneVisible(p){ return window.matchMedia("(max-width:680px)").matches ? UI.tab === p : true; }
+
+function buildPhones(){
+  const wrap = $("#phones"); wrap.innerHTML = ""; const tabs = $("#tabs"); tabs.innerHTML = "";
+  for (const ph of PHONES) {
+    const el = document.createElement("article"); el.className = "phone"; el.id = "ph-" + ph.key; el.dataset.p = ph.key;
+    el.innerHTML = `<div class="ph-label"><span class="role">${esc(ph.title)}</span><span class="who">${esc(ph.who)}</span></div>
+    <div class="device"><div class="sbar"><span class="sbt">9:00</span>${ICON.signal}</div><div class="screen">
+      <div class="listview" hidden><div class="lhead"><span>WhatsApp</span><small>${esc(PEOPLE[ph.key].name)}</small></div><div class="lrows"></div></div>
+      <div class="chatview">
+        <div class="chead"><button class="back" type="button" aria-label="Back to chats">${ICON.back}</button><span class="cav"></span><div class="ct"><b></b><small></small></div></div>
+        <div class="msgs" role="log" aria-live="polite"></div>
+        <div class="replybar" hidden><div class="rq"></div><button type="button" class="rx" aria-label="Cancel reply">×</button></div>
+        <div class="recbar" hidden></div>
+        <form class="composer"><div class="inbox"><textarea id="in-${ph.key}" rows="1" placeholder="Message" aria-label="Message as ${esc(PEOPLE[ph.key].name)}"></textarea><button type="button" class="ib attach" aria-label="Attach">${ICON.clip}</button></div><button type="submit" class="sendbtn" aria-label="Send">${ICON.mic}</button></form>
+        <div class="sheet" hidden></div>
+      </div></div></div>`;
+    wrap.appendChild(el);
+    const ta = el.querySelector("textarea");
+    ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(110, ta.scrollHeight) + "px"; syncSendBtn(ph.key); });
+    ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitComposer(ph.key); } });
+    el.querySelector(".composer").addEventListener("submit", e => { e.preventDefault(); submitComposer(ph.key); });
+    el.querySelector(".back").addEventListener("click", () => { UI.open[ph.key] = null; render(); });
+    el.querySelector(".rx").addEventListener("click", () => { UI.reply[ph.key] = null; render(); });
+    el.querySelector(".attach").addEventListener("click", () => { UI.sheet = UI.sheet === ph.key ? null : ph.key; renderSheet(ph.key); });
+    el.querySelector(".msgs").addEventListener("click", e => onMsgClick(ph.key, e));
+    const tb = document.createElement("button"); tb.type = "button"; tb.dataset.p = ph.key; tb.setAttribute("role","tab");
+    tb.addEventListener("click", () => { UI.tab = ph.key; clearUnread(ph.key); render(); }); tabs.appendChild(tb);
+  }
+}
+function syncSendBtn(p){ const el = $("#ph-" + p); const has = el.querySelector("textarea").value.trim().length > 0; const b = el.querySelector(".sendbtn"); b.innerHTML = has ? ICON.send : ICON.mic; b.setAttribute("aria-label", has ? "Send" : "Record voice note"); }
+function clearUnread(p){ const chat = UI.open[p]; if (chat) delete S.unread[p + "|" + chat]; }
+function submitComposer(p){
+  const el = $("#ph-" + p), ta = el.querySelector("textarea"), text = ta.value.trim();
+  const chat = UI.open[p]; if (!chat) return;
+  if (!text) return startVoice(p);
+  ta.value = ""; ta.style.height = "auto"; syncSendBtn(p);
+  userSend(p, chat, {kind:"text", text});
+}
+function lastPreview(m){ if (!m) return ""; if (m.kind === "voice") return "🎙 Voice message"; if (m.kind === "doc") return "📄 " + (m.doc?.name || "Document"); if (m.kind === "paper" || m.kind === "image") return "📷 Photo"; return (m.text || "").replace(/[*_~]/g, "").split("\n")[0]; }
+function render(){
+  $("#simClock").textContent = `Day ${dayOf(S.t)} · ${clockStr(S.t)}`;
+  for (const ph of PHONES) renderPhone(ph);
+  renderTabs(); renderRail(); renderWatch(); renderRecords();
+}
+function renderTabs(){
+  for (const b of $("#tabs").children) { const p = b.dataset.p; const n = Object.entries(S.unread).filter(([k]) => k.startsWith(p + "|")).reduce((a,[,v]) => a + v, 0);
+    b.setAttribute("aria-selected", String(UI.tab === p)); b.innerHTML = `${esc(PHONES.find(x => x.key === p).title)}${n ? `<span class="badge">${n}</span>` : ""}`; }
+  for (const ph of PHONES) $("#ph-" + ph.key).classList.toggle("active", UI.tab === ph.key);
+}
+function renderPhone(ph){
+  const p = ph.key, el = $("#ph-" + p);
+  el.querySelector(".sbt").textContent = clockStr(S.t).replace(/ [AP]M$/, "");
+  const chat = UI.open[p] || (ph.chats.length === 1 ? ph.chats[0] : null);
+  const lv = el.querySelector(".listview"), cv = el.querySelector(".chatview");
+  if (!chat) {
+    lv.hidden = false; cv.hidden = true;
+    lv.querySelector(".lrows").innerHTML = ph.chats.map(c => { const meta = chatMeta(p, c), msgs = S.chats[c], last = msgs[msgs.length-1], n = S.unread[p + "|" + c] || 0;
+      return `<button class="lrow" type="button" data-chat="${c}">${meta.av}<span class="lt"><span class="ln"><span>${esc(meta.name)}</span><span>${last ? clockStr(last.time) : ""}</span></span><span class="lp"><span>${esc(lastPreview(last)) || "No messages yet"}</span>${n ? `<span class="badge">${n}</span>` : ""}</span></span></button>`; }).join("");
+    lv.querySelectorAll(".lrow").forEach(b => b.onclick = () => { UI.open[p] = b.dataset.chat; clearUnread(p); render(); });
+    return;
+  }
+  UI.open[p] = chat; if (phoneVisible(p)) clearUnread(p);
+  lv.hidden = true; cv.hidden = false;
+  const meta = chatMeta(p, chat);
+  el.querySelector(".back").hidden = ph.chats.length === 1;
+  el.querySelector(".cav").innerHTML = meta.av;
+  el.querySelector(".ct b").textContent = meta.name;
+  const sub = el.querySelector(".ct small"); sub.textContent = meta.sub; sub.classList.toggle("typing", !!meta.typing);
+  const box = el.querySelector(".msgs"); const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80 || box.dataset.chat !== chat || box.dataset.n !== String(S.chats[chat].length - 1);
+  box.innerHTML = renderMsgs(p, chat) + (chat !== "group" && UI.typing[p] ? `<div class="row in"><div class="bub"><span class="typing-b"><i></i><i></i><i></i></span></div></div>` : "");
+  if (atBottom) box.scrollTop = box.scrollHeight;
+  box.dataset.chat = chat; box.dataset.n = String(S.chats[chat].length);
+  const rq = UI.reply[p] && UI.reply[p].chat === chat ? findMsg(chat, UI.reply[p].id) : null;
+  const rb = el.querySelector(".replybar"); rb.hidden = !rq;
+  if (rq) rb.querySelector(".rq").innerHTML = `<b>${esc(rq.from === BOT ? "KEC Purchase Desk" : rq.from === p ? "You" : PEOPLE[rq.from]?.name || "")}</b>${esc(lastPreview(rq)).slice(0,120)}`;
+  el.querySelector(".attach").hidden = p === "dad";
+  el.querySelector("textarea").placeholder = chat === "group" ? "Message Kailash Material" : "Message";
+  if (UI.sheet === p) renderSheet(p);
+}
+function renderMsgs(p, chat){
+  const msgs = S.chats[chat]; if (!msgs.length) return `<div class="day">Today</div><div class="sys">${chat === "group" ? "🔒 Kailash Material — the site group. The Purchase Desk is not in this group; Abbas forwards posts to it." : "🔒 Messages with KEC Purchase Desk, the company's purchase bot. Send <b>hi</b> for help."}</div>`;
+  let html = ""; let lastDay = 0, prevFrom = null;
+  for (const m of msgs) {
+    const d = dayOf(m.time); if (d !== lastDay) { html += `<div class="day">${d === dayOf(S.t) ? "Today" : "Day " + d}</div>`; lastDay = d; prevFrom = null; }
+    const out = m.from === p; const cls = out ? "out" : "in"; const gap = prevFrom !== m.from ? " gap" : ""; prevFrom = m.from;
+    let inner = "";
+    if (chat === "group" && !out) inner += `<div class="sender" style="color:${PEOPLE[m.from]?.color || "#555"}">${esc(PEOPLE[m.from]?.name || "")}</div>`;
+    if (m.forwarded) inner += `<div class="fwd">${ICON.fwd} Forwarded</div>`;
+    if (m.quote) { const qm = findMsg(chat, m.quote); if (qm) inner += `<div class="quote"><b>${esc(qm.from === BOT ? "KEC Purchase Desk" : qm.from === p ? "You" : PEOPLE[qm.from]?.name || "")}</b>${esc(lastPreview(qm)).slice(0,90)}</div>`; }
+    if (m.kind === "doc") inner += `<button class="doc" type="button" data-doc="${m.id}"><span class="ic">PDF</span><span class="dn"><b>${esc(m.doc.name)}</b><small>${m.doc.pages || 1} page${(m.doc.pages||1) === 1 ? "" : "s"} · PDF · tap to open</small></span></button>` + (m.text ? `<div class="txt">${waFmt(m.text)}</div>` : "");
+    else if (m.kind === "voice") inner += voiceHTML(m, out, p);
+    else if (m.kind === "paper") inner += paperHTML(m.paper) + (m.text ? `<div class="txt">${waFmt(m.text)}</div>` : "");
+    else if (m.kind === "image") inner += `<img class="photo-img" src="${esc(m.image)}" alt="Photo of a shop bill">` + (m.text ? `<div class="txt">${waFmt(m.text)}</div>` : "");
+    else if (m.kind === "button") inner += `<div class="txt">${esc(m.text)}</div>`;
+    else inner += `<div class="txt">${waFmt(m.text)}</div>`;
+    inner += `<span class="meta">${clockStr(m.time).toLowerCase()}${out ? ICON.ticks : ""}</span>`;
+    if (m.kind === "buttons") inner += `<div class="btns">${m.buttons.map((b,i) => `<button type="button" data-btn="${m.id}:${i}">${esc(b.label)}</button>`).join("")}</div>`;
+    const canFwd = chat === "group" && p === "abbas" && !out;
+    const actions = canFwd ? `<button class="act fwd-btn ${m.fwdDone ? "done" : ""}" type="button" data-fwd="${m.id}" aria-label="Forward to KEC Purchase Desk">${ICON.fwd}${m.fwdDone ? "Forwarded" : "Forward"}</button>`
+      : chat !== "group" ? `<button class="act" type="button" data-reply="${m.id}" aria-label="Reply to this message" title="Reply">${ICON.reply}</button>` : "";
+    html += `<div class="row ${cls}${gap}">${out ? actions : ""}<div class="bub">${inner}</div>${out ? "" : actions}</div>`;
+  }
+  return html;
+}
+function voiceHTML(m, out, p){
+  const bars = Array.from({length:28}, (_,i) => { const h = 6 + Math.abs(Math.sin((m.id*7 + i*1.7))) * 18; return `<span style="height:${h.toFixed(0)}px"></span>`; }).join("");
+  const who = PEOPLE[m.from] || {color:"#0B6E5F", av:"K"};
+  const dur = `${Math.floor(m.dur/60)}:${pad(m.dur % 60, 2)}`;
+  return `<div class="voice" data-voice="${m.id}">${out ? "" : `<span class="vav" style="background:${who.color}">${esc(who.av)}</span>`}<button class="play" type="button" data-play="${m.id}" aria-label="Play voice message">${ICON.play}</button><span class="wave">${bars}</span>${out ? `<span class="vav" style="background:${who.color}">${esc(who.av)}</span>` : ""}</div>
+  <div class="vmeta"><span>${dur}</span></div><details class="vtx"><summary>View transcript</summary>${esc(m.transcript)}</details>`;
+}
+function onMsgClick(p, e){
+  const t = e.target.closest("button"); if (!t) return;
+  const chat = UI.open[p];
+  if (t.dataset.btn) { const [id, i] = t.dataset.btn.split(":"); const m = findMsg(chat, +id); const b = m?.buttons?.[+i]; if (!b) return; t.classList.add("flash"); userSend(p, chat, {kind:"button", buttonId: b.id, text: b.label}); return; }
+  if (t.dataset.doc) { const m = findMsg(chat, +t.dataset.doc); if (m) openDoc(m.doc); return; }
+  if (t.dataset.reply) { UI.reply[p] = {chat, id: +t.dataset.reply}; render(); $("#ph-" + p + " textarea").focus(); return; }
+  if (t.dataset.fwd) { forwardToDesk(+t.dataset.fwd); return; }
+  if (t.dataset.play) { playVoice(p, chat, +t.dataset.play, t); return; }
+}
+function forwardToDesk(id){
+  const m = findMsg("group", id); if (!m) return;
+  m.fwdDone = true;
+  const copy = {kind: m.kind, text: m.text, transcript: m.transcript, dur: m.dur, paper: m.paper, image: m.image, forwarded: true};
+  return userSend("abbas", "desk:abbas", copy);
+}
+let playing = null;
+function playVoice(p, chat, id, btn){
+  const m = findMsg(chat, id); if (!m) return;
+  const wave = btn.parentElement.querySelector(".wave"); const bars = [...wave.children];
+  if (playing) { clearInterval(playing.timer); playing.bars.forEach(b => b.classList.remove("p")); playing.btn.innerHTML = ICON.play; const same = playing.id === id; playing = null; if (CAP.tts) CAP.tts.stop?.(); if (same) return; }
+  btn.innerHTML = ICON.pause;
+  const ms = Math.max(1500, m.dur * 1000); const t0 = Date.now();
+  const st = {id, btn, bars, timer: setInterval(() => { const f = Math.min(1, (Date.now()-t0)/ms); bars.forEach((b,i) => b.classList.toggle("p", i/bars.length < f)); if (f >= 1 && !CAP.tts) stopPlay(); }, 80)};
+  playing = st;
+  if (CAP.tts) CAP.tts.speak(m.transcript, {voice: m.from === "dad" ? "rounded" : m.from === "abbas" ? "glassy" : "airy", language:"en"}).then(stopPlay, stopPlay);
+  function stopPlay(){ if (playing !== st) return; clearInterval(st.timer); bars.forEach(b => b.classList.remove("p")); btn.innerHTML = ICON.play; playing = null; }
+}
+
+// ---------------- voice recording ----------------
+let rec = null;
+function startVoice(p){
+  if (rec) return;
+  const chat = UI.open[p]; if (!chat) return;
+  rec = {p, chat, t0: Date.now(), finals: "", partial: "", mode: CAP.dict ? "dict" : "type", timer: null};
+  if (CAP.dict) CAP.dict.start({language:"en"}).catch(e => { if (rec && rec.p === p) { rec.mode = "type"; rec.err = e?.code || "unavailable"; renderRec(); } });
+  rec.timer = setInterval(renderRecClock, 500);
+  renderRec();
+}
+function renderRec(){
+  for (const ph of PHONES) { const el = $("#ph-" + ph.key); const on = rec && rec.p === ph.key; el.querySelector(".composer").hidden = on; const rb = el.querySelector(".recbar"); rb.hidden = !on; if (!on) rb.innerHTML = ""; }
+  if (!rec) return;
+  const rb = $("#ph-" + rec.p + " .recbar");
+  const live = rec.mode === "dict" ? `<span class="rlivetx">${esc((rec.finals + " " + rec.partial).trim()) || "Listening… speak in English or Hindi"}</span>`
+    : `<input id="vt-${rec.p}" type="text" placeholder="${rec.err === "not_granted" ? "Microphone off for this page." : "Microphone isn't available here."} Type what you'd say" aria-label="Voice note words">`;
+  rb.innerHTML = `<button class="rdel" type="button" aria-label="Cancel voice note">${ICON.trash}</button><div class="rmid"><div class="rtop"><i class="rdot"></i><span class="rclock">0:00</span><span style="color:var(--wa-meta);font-size:12px">${rec.mode === "dict" ? "Recording" : "Voice note (typed)"}</span></div><div class="rlive">${live}</div></div><button class="sendbtn rsend" type="button" aria-label="Send voice note">${ICON.send}</button>`;
+  rb.querySelector(".rdel").onclick = cancelVoice; rb.querySelector(".rsend").onclick = finishVoice;
+  const inp = rb.querySelector("input"); if (inp) { inp.focus(); inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); finishVoice(); } }); }
+  renderRecClock();
+}
+function renderRecClock(){ if (!rec) return; const s = Math.floor((Date.now() - rec.t0)/1000); const c = $("#ph-" + rec.p + " .rclock"); if (c) c.textContent = `${Math.floor(s/60)}:${pad(s%60,2)}`; const lt = $("#ph-" + rec.p + " .rlivetx"); if (lt && rec.mode === "dict") lt.textContent = (rec.finals + " " + rec.partial).trim() || "Listening… speak in English or Hindi"; }
+async function cancelVoice(){ if (!rec) return; const r = rec; rec = null; clearInterval(r.timer); if (r.mode === "dict" && CAP.dict) CAP.dict.stop().catch(() => {}); renderRec(); }
+async function finishVoice(){
+  if (!rec) return; const r = rec; rec = null; clearInterval(r.timer);
+  let typed = ""; const inp = $("#vt-" + r.p); if (inp) typed = inp.value;
+  renderRec();
+  if (r.mode === "dict" && CAP.dict) await CAP.dict.stop().catch(() => {});
+  const text = ((r.mode === "dict" ? (r.finals + " " + r.partial) : "") + " " + typed).replace(/\s+/g, " ").trim();
+  const dur = Math.max(2, Math.round((Date.now() - r.t0)/1000));
+  if (!text) return toast("Didn't catch anything — try again closer to the microphone.");
+  userSend(r.p, r.chat, {kind:"voice", transcript: text, dur});
+}
+function sendScriptedVoice(p, chat, text){ return userSend(p, chat, {kind:"voice", transcript: text, dur: Math.max(3, Math.round(text.split(" ").length / 2.4))}); }
+
+// ---------------- attach sheet ----------------
+function renderSheet(p){
+  const el = $("#ph-" + p + " .sheet"); if (UI.sheet !== p) { el.hidden = true; return; }
+  el.hidden = false; const chat = UI.open[p];
+  let html = `<button class="close" type="button" aria-label="Close">×</button><h4>Send a photo</h4>`;
+  if (p === "eng") {
+    html += `<div class="grp"><b>Handwritten list (sample photo)</b><div class="opts">${LIST_PAPERS.map((l,i) => `<button type="button" data-list="${i}">${esc(l.label)}</button>`).join("")}</div></div>`;
+  } else {
+    const inds = S.indents.filter(i => true);
+    if (!inds.length) html += `<p class="note">No indents yet. Once Dad approves a slip, sample shop papers for each indent appear here.</p>`;
+    for (const ind of inds) html += `<div class="grp"><b>${esc(ind.no)} · ${esc(ind.vendor)}</b><div class="opts">
+      <button type="button" data-paper="${ind.no}|challan">Delivery challan (no rates)</button><button type="button" data-paper="${ind.no}|match">Bill, matches indent</button>
+      <button type="button" data-paper="${ind.no}|extra">Bill, extra quantity</button><button type="button" data-paper="${ind.no}|higher">Bill, higher rate</button>
+      <button type="button" data-paper="${ind.no}|unapproved">Bill, item not on indent</button><button type="button" data-paper="${ind.no}|monthend">Month-end bill (rates)</button></div></div>`;
+  }
+  html += CAP.images ? `<div class="grp"><label class="file" for="file-${p}">📷 Photo from this device — Claude reads it</label><input type="file" id="file-${p}" accept="${esc(CAP.imageTypes.join(",") || "image/*")}"></div>`
+                     : `<p class="note">Real photos are read by Claude when this page can use it. Sample papers always work.</p>`;
+  if (chat === "group" && p === "abbas") html += `<p class="note">This sends into the group. Open KEC Purchase Desk to send bills to the bot.</p>`;
+  el.innerHTML = html;
+  el.querySelector(".close").onclick = () => { UI.sheet = null; renderSheet(p); };
+  el.querySelectorAll("[data-list]").forEach(b => b.onclick = () => { const L = LIST_PAPERS[+b.dataset.list]; UI.sheet = null; renderSheet(p); userSend(p, UI.open[p], {kind:"paper", paper:{kind:"list", site:L.site, lines:L.lines}, text:""}); });
+  el.querySelectorAll("[data-paper]").forEach(b => b.onclick = () => { const [no, v] = b.dataset.paper.split("|"); const ind = S.indents.find(i => i.no === no); UI.sheet = null; renderSheet(p); sendPaper(p, ind, v); });
+  const fi = el.querySelector("input[type=file]");
+  if (fi) fi.onchange = () => { const f = fi.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { UI.sheet = null; renderSheet(p); userSend(p, UI.open[p], {kind:"image", image: rd.result, text: ""}); }; rd.readAsDataURL(f); };
+}
+function sendPaper(p, ind, variant){ const chat = UI.open[p] && UI.open[p] !== "group" ? UI.open[p] : deskOf(p); UI.open[p] = chat; return userSend(p, chat, {kind:"paper", paper: paperFor(ind, variant), text:""}); }
+
+// ---------------- rail, hints, watch, records ----------------
+function railNodes(){
+  const g = S.chats.group.filter(m => m.from === "eng"); const fw = S.chats["desk:abbas"].some(m => m.forwarded);
+  const sub = S.slips.filter(s => s.submitted); const dec = S.slips.filter(s => ["APPROVED","PARTIAL","REJECTED"].includes(s.status));
+  const rec = S.bills.filter(b => b.status === "RECORDED"); const flagged = rec.some(b => b.lines.some(l => l.flags.length));
+  const shorts = S.dsps.some(d => d.items.some(i => i.received !== null && i.received < i.qty));
+  const reconIssue = Object.keys(S.recon).some(no => { const ind = S.indents.find(i => i.no === no); return ind && checkLines(getSlip(ind.slipId), indentLines(ind)).some(c => c.status === "ISSUE"); });
+  const severalFresh = SITES.some(s => freshReqs(s.code).length > 1);
+  return [
+    {t:"Post in Kailash Material", w:"Engineer", done: g.length > 0, r: g.length ? `${g.length} post${g.length===1?"":"s"}` : ""},
+    {t:"Forward to Purchase Desk", w:"Abbas", done: fw, r: S.chats.group.filter(m => m.from === "eng" && !m.fwdDone).length ? `${S.chats.group.filter(m => m.from === "eng" && !m.fwdDone).length} not forwarded` : ""},
+    {t:"Logged under its site", w:"Bot", done: S.reqs.length > 0, r: S.reqs.length ? `${S.reqs.filter(r => r.status !== "MERGED").length} requisition(s)` : ""},
+    {t:"update → one slip per site", w:"Abbas or anyone", done: S.updated && !severalFresh, r: severalFresh ? "messages to merge" : S.updated ? "compiled" : ""},
+    {t:"Shops → purchase slip", w:"Abbas → Bot", done: sub.length > 0, r: sub.map(s => s.no).join(", ") || (draftSlip() ? draftSlip().no + " draft" : "")},
+    {t:"Approve, note or ask", w:"Dad", done: dec.length > 0, r: dec.map(s => `${s.no} ${s.status.toLowerCase()}`).join(", ") || (S.slips.some(s => s.status === "PENDING") ? "waiting" : "")},
+    {t:"Indents to Abbas + Krishna", w:"Bot", done: S.indents.length > 0, r: S.indents.length ? `${S.indents.length} indent(s)` : ""},
+    {t:"Print and hand over", w:"Krishna", done: S.indents.length > 0 && S.indents.every(i => i.printed), r: S.indents.some(i => i.printed) ? "printed" : S.indents.length ? "to print" : "", anim: Date.now() - S.printedAnim < 2500},
+    {t:"Buy; challan or bill uploaded", w:"Abbas, Krishna", done: rec.length > 0, alert: flagged, r: rec.length ? `${rec.length} paper(s)` + (flagged ? " · ⚠️" : "") : ""},
+    {t:"Delivery slip", w:"Abbas → site, Dad, Krishna", done: S.dsps.length > 0, r: S.dsps.map(d => d.no).join(", ")},
+    {t:"Site confirms receipt", w:"Engineer", done: S.dsps.length > 0 && S.dsps.every(d => d.status === "RECEIVED"), alert: shorts, r: shorts ? "short ⚠️" : S.dsps.some(d => d.status === "RECEIVED") ? "confirmed" : ""},
+    {t:"Bill vs delivery check", w:"Bot → Dad, Krishna", done: Object.keys(S.recon).length > 0, alert: reconIssue, r: Object.keys(S.recon).length ? (reconIssue ? "to check ⚠️" : "matched") : ""},
+  ];
+}
+let lastNow = -1;
+function renderRail(){
+  const nodes = railNodes(); const now = nodes.findIndex(n => !n.done);
+  $("#rail").innerHTML = nodes.map((n, i) => `<div class="node ${n.done ? "done" : ""} ${i === now ? "now" : ""} ${n.alert ? "alert" : ""} ${n.anim ? "print-anim" : ""}" ${i === now ? 'aria-current="step"' : ""}><div class="num"><i>${n.done && !n.alert ? "✓" : n.alert ? "!" : i+1}</i></div><div class="t">${esc(n.t)}</div><div class="w">${esc(n.w)}</div><div class="r">${esc(n.r)}</div></div>`).join("");
+  $("#railWhere").textContent = now < 0 ? "All twelve steps done — try another scenario or keep typing." : `Step ${now+1} of 12: ${nodes[now].t}`;
+  if (now !== lastNow) { lastNow = now; const nd = $("#rail").children[Math.max(0, now)]; const sc = $("#railScroll"); if (nd && sc.scrollWidth > sc.clientWidth) sc.scrollTo({left: Math.max(0, nd.offsetLeft - 40), behavior: "smooth"}); }
+  renderNext();
+}
+function nextHint(){
+  const unf = S.chats.group.filter(m => m.from === "eng" && !m.fwdDone);
+  if (!S.chats.group.length) return {p:"eng", msg:"The engineer posts a requirement in Kailash Material.", fill:{p:"eng", chat:"group", text:"Nicobar requirement\nCement 50 bag\nSand 3 truck"}};
+  if (unf.length) return {p:"abbas", msg:`Abbas forwards the post to KEC Purchase Desk (tap Forward in his phone).`, act:{label:"Forward it", run: () => { UI.open.abbas = "group"; forwardToDesk(unf[0].id); }}};
+  if (SITES.some(s => freshReqs(s.code).length > 1)) return {p:"abbas", msg:"Two messages for the same site. Abbas (or anyone) types update.", fill:{p:"abbas", chat:"desk:abbas", text:"update"}};
+  const draft = draftSlip(); const open = openItems();
+  if (draft) return {p:"abbas", msg:`Abbas checks ${draft.no} and taps Send for approval.`};
+  const pend = S.slips.find(s => s.status === "PENDING");
+  if (pend) return {p:"dad", msg:`Dad decides on ${pend.no}: yes · ${pend.lines.length > 1 ? pend.lines.length + " no" : "no"} · yes with a note · or ask a question.`, fill:{p:"dad", chat:"desk:dad", text:"Yes, check the cement rate before buying"}};
+  if (open.length && !S.indents.length) { const refs = open.slice(0,2).map(i => i.ref).join(" "); return {p:"abbas", msg:"Abbas says which shop for each item.", fill:{p:"abbas", chat:"desk:abbas", text:`${refs} Om Traders` + (open[2] ? `\n${open[2].ref} Hira Metals` : "")}}; }
+  const unprinted = S.indents.find(i => !i.printed); if (unprinted) return {p:"krishna", msg:"Krishna prints the indents, hands them to Abbas and taps Printed."};
+  const unbilled = S.indents.find(i => !S.bills.some(b => b.status === "RECORDED" && b.indent === i.no));
+  if (unbilled) return {p:"krishna", msg:`Abbas buys at ${unbilled.vendor}. Krishna uploads the shop's challan or bill (📎).`, act:{label:"Upload a challan", run: () => { UI.tab = "krishna"; sendPaper("krishna", unbilled, "challan"); }}};
+  const notSent = S.slips.filter(s => ["APPROVED","PARTIAL"].includes(s.status)).flatMap(s => s.lines.filter(l => l.status === "APPROVED" && !dispatchOf(l)));
+  if (notSent.length) { const by = {}; notSent.forEach(l => (by[l.site] = by[l.site] || []).push(l.ref)); const carriers = {NIC:"MV Campbell Bay", KAM:"Anand bus", DIG:"MV Swaraj Dweep"};
+    return {p:"abbas", msg:"Abbas sends the delivery slip: how each item goes.", fill:{p:"abbas", chat:"desk:abbas", text:"dispatch\n" + Object.entries(by).map(([s, r]) => `${r.join(" ")} ${carriers[s]}`).join("\n")}}; }
+  const openD = S.dsps.find(d => d.status === "OPEN"); if (openD) return {p:"eng", msg:`The engineer confirms ${openD.no}: All received, or Short/damaged.`};
+  const chOnly = S.indents.find(i => i.status !== "BILLED" && S.bills.some(b => b.status === "RECORDED" && b.indent === i.no && b.type === "CHALLAN") && !S.bills.some(b => b.status === "RECORDED" && b.indent === i.no && b.type === "BILL"));
+  if (chOnly) return {p:"krishna", msg:`Month end: ${chOnly.vendor} sends its bill with rates. Krishna uploads it.`, act:{label:"Upload month-end bill", run: () => { UI.tab = "krishna"; sendPaper("krishna", chOnly, "monthend"); }}};
+  const appr = S.slips.find(s => ["APPROVED","PARTIAL"].includes(s.status));
+  if (appr) return {p:"dad", msg:`Anyone can type match ${appr.no.replace("PS-000","PS-")} for the full check, or start the next round in the group.`, fill:{p:"dad", chat:"desk:dad", text:`match ${appr.no}`}};
+  return {p:"eng", msg:"Post the next requirement in the group.", fill:{p:"eng", chat:"group", text:"Kamorta requirement\nBinding wire 25 kg"}};
+}
+function renderNext(){
+  const h = nextHint(); const el = $("#next");
+  el.innerHTML = `<span class="lbl">Next</span><span class="msg"><b>${esc(PHONES.find(x => x.key === h.p).title)}:</b> ${esc(h.msg)}</span>` +
+    (h.fill ? `<button class="chip" type="button" id="hintFill">Type it in ${esc(PEOPLE[h.fill.p].name)}'s phone</button>` : "") + (h.act ? `<button class="chip" type="button" id="hintAct">${esc(h.act.label)}</button>` : "") +
+    (h.fill || h.act ? "" : `<button class="chip" type="button" id="hintShow">Show ${esc(PEOPLE[h.p].name)}'s phone</button>`);
+  const f = $("#hintFill"); if (f) f.onclick = () => fillComposer(h.fill.p, h.fill.chat, h.fill.text);
+  const a = $("#hintAct"); if (a) a.onclick = () => h.act.run();
+  const s = $("#hintShow"); if (s) s.onclick = () => { UI.tab = h.p; render(); $("#ph-" + h.p).scrollIntoView({behavior:"smooth", block:"nearest"}); };
+}
+function fillComposer(p, chat, text){
+  UI.open[p] = chat; UI.tab = p; render();
+  const ta = $("#ph-" + p + " textarea"); ta.value = text; ta.dispatchEvent(new Event("input")); ta.focus();
+  $("#ph-" + p).scrollIntoView({behavior:"smooth", block:"nearest"});
+}
+function renderWatch(){
+  const rows = [];
+  const all = Object.entries(S.chats).flatMap(([chat, ms]) => ms.map(m => ({chat, m}))).sort((a,b) => a.m.id - b.m.id).slice(-80);
+  for (const {chat, m} of all) {
+    const from = m.from === BOT ? "bot" : m.from; const to = chat === "group" ? "Kailash Material" : (m.from === BOT ? PEOPLE[chat.split(":")[1]].name : "KEC Purchase Desk");
+    const who = (m.from === BOT ? "Purchase Desk" : PEOPLE[m.from].name) + " → " + to;
+    let body = m.kind === "voice" ? `🎙 "${m.transcript}"` : m.kind === "doc" ? `📄 ${m.doc.name}` : m.kind === "paper" ? `📷 ${m.paper.kind === "list" ? siteName(m.paper.site) + " handwritten list" : (m.paper.vendor + " " + m.paper.kind + " no. " + m.paper.no)}` : m.kind === "image" ? "📷 photo" : m.kind === "button" ? `👆 tapped [${m.text}]` : (m.text || "");
+    if (m.kind === "buttons") body += "  " + m.buttons.map(b => `[${b.label}]`).join(" ");
+    if (m.forwarded) body = "↪ " + body;
+    rows.push(`<div class="wrow"><time>${esc(whenStr(m.time))}</time><div><div class="wh who-${from}">${esc(who)}</div><div class="wb">${esc(body.replace(/[*_~]/g, ""))}</div></div></div>`);
+  }
+  const w = $("#watch"); const atBottom = w.scrollHeight - w.scrollTop - w.clientHeight < 60;
+  w.innerHTML = rows.join("") || `<p class="sub">Nothing yet. Post a requirement from the engineer's phone, or press <b>Play next step</b>.</p>`;
+  if (atBottom) w.scrollTop = w.scrollHeight;
+}
+function renderRecords(){
+  const li = (a, b) => `<li><span>${a}</span><span>${b}</span></li>`;
+  const sec = (t, items) => `<div><h3>${t}</h3><ul>${items.join("") || li("—", "none yet")}</ul></div>`;
+  const tagS = {APPROVED:"ok", PARTIAL:"warn", REJECTED:"bad", PENDING:"warn", DRAFT:"", CANCELLED:""};
+  $("#records").innerHTML =
+    sec("Requisitions", S.reqs.map(r => li(esc(r.no), r.status === "MERGED" ? `merged into ${esc(r.mergedInto)}` : `${esc(siteName(r.site))} · ${r.items.filter(i => i.status !== "CANCELLED").length} items · ${r.items.filter(i => i.status === "OPEN").length} open`))) +
+    sec("Purchase slips", S.slips.filter(s => s.status !== "CANCELLED").map(s => li(esc(s.no), `<span class="tag ${tagS[s.status] || ""}">${s.status.toLowerCase()}</span> ${nItems(s.lines.length)} · ${inr(slipTotal(s))}`))) +
+    sec("Indents", S.indents.map(i => li(esc(i.no), `${esc(i.vendor)} · ${i.printed ? "printed" : "not printed"} · ${i.status === "BILLED" ? '<span class="tag ok">billed</span>' : i.status === "PART_BILLED" ? '<span class="tag warn">part billed</span>' : "no bill yet"}`))) +
+    sec("Shop papers", S.bills.filter(b => b.status === "RECORDED").map(b => { const nf = b.lines.reduce((a,l) => a + l.flags.length, 0); return li(esc(b.ref), `${esc(b.vendor || "?")} ${b.type === "CHALLAN" ? "challan" : "bill"} · ${nf ? `<span class="tag warn">${nf} flag${nf===1?"":"s"}</span>` : '<span class="tag ok">matches</span>'}`); })) +
+    sec("Delivery slips", S.dsps.map(d => { const sh = d.items.some(i => i.received !== null && i.received < i.qty); return li(esc(d.no), `${esc(siteName(d.site))} · ${esc(d.carrier || "—")} · ${d.status === "OPEN" ? "on the way" : sh ? '<span class="tag bad">short</span>' : '<span class="tag ok">received</span>'}`); }));
+}
+let toastT = null;
+function toast(msg){ const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
+function setStatus(which, state, text){ const d = $("#" + which + "Dot"); d.className = "dot " + state; $("#" + which + "Status").textContent = text; }
+
+// =====================================================================================================
+// Scenarios
+// =====================================================================================================
+const POSTS = [
+  {p:"eng", chat:"group", say:"Nicobar requirement\nCement 50 bag\nSand 3 truck"}, {p:"abbas", forward:true},
+  {p:"eng", chat:"group", voice:"Kamorta needs binding wire 25 kg and shuttering ply 20 sheet"}, {p:"abbas", forward:true},
+  {p:"eng", chat:"group", say:"Diglipur site requirements\n1. Welding goggles 10 nos\n2. Gitti 20mm 4 brass"}, {p:"abbas", forward:true},
+  {p:"eng", chat:"group", say:"Nicobar - bricks 2000 nos, cement 20 bag", at:11*60}, {p:"abbas", forward:true},
+  {p:"abbas", say:"update"},
+];
+const PLAN = [{p:"abbas", say:"N1 N3 Om Traders\nN2 Hira Metals\nK1 Hira Metals\nK2 Sagar Hardware\nD1 Om Traders\nD2 not available, next week"}, {p:"abbas", tap:"Send for approval"}];
+const AFTER_APPROVAL = [
+  {p:"krishna", tap:"Printed"},
+  {p:"krishna", paper:["Om Traders","challan"]}, {p:"krishna", tap:"Record"},
+  {p:"krishna", paper:["Hira Metals","extra"]}, {p:"krishna", tap:"Record"},
+  {p:"krishna", paper:["Sagar Hardware","match"]}, {p:"krishna", tap:"Record"},
+  {p:"abbas", say:"dispatch\nN1 N2 N3 MV Campbell Bay\nK1 K2 Anand bus\nD1 MV Swaraj Dweep"},
+  {p:"eng", tap:"All received", match:"DSP-0001"}, {p:"eng", tap:"Short", match:"DSP-0002"}, {p:"eng", say:"1-20"}, {p:"eng", tap:"All received", match:"DSP-0003"},
+  {p:"krishna", paper:["Om Traders","monthend"]}, {p:"krishna", tap:"Record"},
+  {p:"dad", say:"match PS-1"},
+];
+const SCENARIOS = {
+  free:{label:"Free play (start empty)", steps:[]},
+  full:{label:"Full flow, step by step", steps:[...POSTS, {p:"abbas", say:"remove N4"}, ...PLAN,
+    {p:"dad", reply:"approval", say:"Who is Sagar Hardware? We have not bought from them before."},
+    {p:"abbas", reply:"query", say:"Om and Hira did not have shuttering ply. Sagar is near the jetty."},
+    {p:"dad", reply:"approval", say:"Yes, check the cement rate before buying"}, {p:"dad", tap:"Approve + note"}, ...AFTER_APPROVAL]},
+  partial:{label:"Dad rejects one line", steps:[...POSTS, {p:"abbas", say:"remove N4"}, ...PLAN, {p:"dad", say:"5 no"}, {p:"dad", tap:"Confirm"},
+    {p:"krishna", tap:"Printed"}, {p:"abbas", say:"dispatch N1 N2 N3 MV Campbell Bay"}]},
+  overbill:{label:"Shop overbills, bill sent twice", steps:[...POSTS.slice(0,6), {p:"abbas", say:"N1 N2 Om Traders\nK1 K2 Hira Metals\nD1 D2 Om Traders"}, {p:"abbas", tap:"Send for approval"},
+    {p:"dad", say:"yes"}, {p:"krishna", tap:"Printed"}, {p:"krishna", paper:["Om Traders","higher"]}, {p:"krishna", tap:"Record"}, {p:"abbas", paper:["Om Traders","higher"]},
+    {p:"krishna", paper:["Hira Metals","unapproved"]}, {p:"krishna", tap:"Record"}]},
+  repeat:{label:"Same item asked twice", steps:[{p:"eng", chat:"group", say:"Nicobar requirement\nCement 50 bag\nSand 3 truck"}, {p:"abbas", forward:true},
+    {p:"eng", chat:"group", say:"Nicobar - cement 50 bag please, urgent", at:11*60}, {p:"abbas", forward:true}, {p:"abbas", say:"update"}, {p:"abbas", say:"remove N3"}, {p:"abbas", say:"list"}]},
+};
+function lastButtonMsg(p, label, match){
+  const ms = S.chats[deskOf(p)];
+  for (let i = ms.length-1; i >= 0; i--) { const m = ms[i]; if (m.kind !== "buttons") continue; if (match && !m.text.includes(match)) continue; const b = m.buttons.find(b => b.label.includes(label)); if (b) return {m, b}; }
+  return null;
+}
+async function runStep(step){
+  if (step.at && S.t < step.at) S.t = step.at - 2;
+  const p = step.p; UI.tab = p;
+  if (step.forward) { const g = S.chats.group.find(m => m.from === "eng" && !m.fwdDone); UI.open.abbas = "group"; render(); await sleep(350); if (g) await forwardToDesk(g.id); UI.open.abbas = "desk:abbas"; return; }
+  if (step.tap) { const f = lastButtonMsg(p, step.tap, step.match); if (!f) return toast(`No "${step.tap}" button to tap in ${PEOPLE[p].name}'s phone`); UI.open[p] = deskOf(p); render(); const el = $(`#ph-${p} [data-btn="${f.m.id}:${f.m.buttons.indexOf(f.b)}"]`); if (el) { el.classList.add("flash"); await sleep(320); } return userSend(p, deskOf(p), {kind:"button", buttonId: f.b.id, text: f.b.label}); }
+  if (step.paper) { const ind = S.indents.find(i => i.vendor === step.paper[0] && S.slips.find(s => s.id === i.slipId)); if (!ind) return toast(`No indent for ${step.paper[0]} yet`); UI.open[p] = deskOf(p); return sendPaper(p, ind, step.paper[1]); }
+  const chat = step.chat || deskOf(p); UI.open[p] = chat;
+  if (step.reply) { const ms = S.chats[chat]; const target = [...ms].reverse().find(m => m.tag === step.reply && m.from === BOT && m.kind !== "buttons" && m.kind !== "doc"); if (target) UI.reply[p] = {chat, id: target.id}; }
+  if (step.voice) { render(); await sleep(300); return sendScriptedVoice(p, chat, step.voice); }
+  await typeInto(p, step.say); const ta = $(`#ph-${p} textarea`); const text = ta.value.trim(); ta.value = ""; syncSendBtn(p);
+  return userSend(p, chat, {kind:"text", text});
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function typeInto(p, text){
+  render(); const ta = $(`#ph-${p} textarea`); ta.value = "";
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const step = reduce ? text.length : Math.max(1, Math.ceil(text.length / 40));
+  for (let i = 0; i < text.length; i += step) { ta.value = text.slice(0, i + step); ta.dispatchEvent(new Event("input")); await sleep(16); }
+  ta.value = text; ta.dispatchEvent(new Event("input")); await sleep(150);
+}
+let autoplay = false;
+async function playNext(){
+  const sc = SCENARIOS[S.scenario]; if (UI.busy) return;
+  if (!sc || S.step >= sc.steps.length) { toast(S.scenario === "free" ? "Free play: pick a scenario above, or just type in any phone." : "Scenario finished. Keep typing in any phone."); autoplay = false; syncControls(); return; }
+  UI.busy = true; syncControls();
+  try { await runStep(sc.steps[S.step]); await queue; S.step++; } catch (e) { console.error(e); }
+  UI.busy = false; render(); saveLocal(); syncControls();
+}
+async function playAll(){ autoplay = !autoplay; syncControls(); while (autoplay) { const sc = SCENARIOS[S.scenario]; if (!sc || S.step >= sc.steps.length) break; await playNext(); await sleep(650); } autoplay = false; syncControls(); }
+function syncControls(){
+  const sc = SCENARIOS[S.scenario]; const left = sc ? sc.steps.length - S.step : 0;
+  $("#btnStep").disabled = UI.busy || left <= 0; $("#btnStep").textContent = left > 0 ? `Play next step (${S.step + 1}/${sc.steps.length})` : "Play next step";
+  $("#btnAuto").textContent = autoplay ? "Pause" : "Play to the end"; $("#btnAuto").disabled = left <= 0 && !autoplay;
+}
+function startOver(scenario){
+  autoplay = false; S = freshState(scenario); UI.open = {eng:"group", abbas:"group", krishna:"desk:krishna", dad:"desk:dad"}; UI.reply = {}; UI.typing = {}; UI.sheet = null; UI.tab = "eng";
+  sessionStarted = false; logCount = 0; $("#scenario").value = S.scenario; render(); syncControls(); saveLocal();
+}
+
+// =====================================================================================================
+// Demo log for Claude (db capability) + local convenience save
+// =====================================================================================================
+let sessionStarted = false, writeChain = Promise.resolve(), lastAtTimer = null, logCount = 0;
+function dbLog(chat, m){
+  if (!CAP.db) return;
+  const entry = {seq: m.id, sim: whenStr(m.time), at: new Date().toISOString(), chat, from: m.from, kind: m.kind,
+    text: (m.kind === "voice" ? m.transcript : m.text || "").slice(0, 4000), forwarded: !!m.forwarded, quote: m.quote || null,
+    buttons: m.buttons ? m.buttons.map(b => b.label) : null, doc: m.doc ? m.doc.name : null,
+    paper: m.paper ? {kind: m.paper.kind, vendor: m.paper.vendor || null, no: m.paper.no || null, lines: m.paper.lines} : null};
+  const sid = S.sid, scen = S.scenario;
+  writeChain = writeChain.then(async () => {
+    if (!sessionStarted) { await CAP.db.doc("sessions/" + sid).set({startedAt: new Date().toISOString(), scenario: scen, by: CAP.uid || null, lastAt: new Date().toISOString(), version: 1}); sessionStarted = true; }
+    await CAP.db.collection("sessions/" + sid + "/messages").add(entry); logCount++;
+    setStatus("log", "on", `Demo log: saving (${logCount} message${logCount===1?"":"s"} this run)`);
+    clearTimeout(lastAtTimer); lastAtTimer = setTimeout(() => { writeChain = writeChain.then(() => CAP.db.doc("sessions/" + sid).update({lastAt: new Date().toISOString(), messages: logCount})).catch(() => {}); }, 4000);
+  }).catch(e => setStatus("log", "err", e?.code === "invalid_argument" ? "Demo log: your access level can't save runs (ask for Contributor)" : "Demo log: not saving right now"));
+}
+function saveNote(){
+  const text = $("#noteText").value.trim(); if (!text) return toast("Write a note first.");
+  if (!CAP.db) { $("#noteStatus").textContent = "Notes can't be saved in this view. Paste it to Claude instead."; return; }
+  CAP.db.collection("notes").add({sid: S.sid, scenario: S.scenario, text: text.slice(0, 4000), at: new Date().toISOString(), sim: whenStr(S.t), by: CAP.uid || null})
+    .then(() => { $("#noteText").value = ""; $("#noteStatus").textContent = "Saved. Claude will read it with this run."; toast("Note saved for Claude"); })
+    .catch(() => { $("#noteStatus").textContent = "Couldn't save the note. Check your access level, or paste it to Claude."; });
+}
+function saveLocal(){ try { const keep = clone(S); for (const ms of Object.values(keep.chats)) for (const m of ms) if (m.image && m.image.length > 900000) m.image = ""; localStorage.setItem("kec-demo-v1", JSON.stringify(keep)); } catch (e) {} }
+function loadLocal(){ try { const s = JSON.parse(localStorage.getItem("kec-demo-v1") || "null"); return s && s.v === 1 ? s : null; } catch (e) { return null; } }
+
+async function initCaps(){
+  if (!window.claude?.use) { setStatus("ai", "off", "Claude reading: off (rules only)"); setStatus("mic", "off", "Voice: type your voice notes"); setStatus("log", "off", "Demo log: not saving in this view"); return; }
+  const use = n => window.claude.use(n).catch(() => null);
+  use("sample").then(async s => { CAP.sample = s;
+    if (s) { try { const lim = await s.limits(); CAP.images = !!lim.images; CAP.imageTypes = lim.images?.mediaTypes || []; } catch (e) {} setStatus("ai", "on", "Claude reading: on for messy text" + (CAP.images ? " and photos" : "")); }
+    else setStatus("ai", "off", "Claude reading: off (rules only)"); });
+  use("dictation").then(d => { CAP.dict = d;
+    if (d) { d.onFinal(({text}) => { if (rec) { rec.finals = (rec.finals + " " + text).trim(); rec.partial = ""; renderRecClock(); } }); d.onPartial(({text}) => { if (rec) { rec.partial = text; renderRecClock(); } });
+      d.onState?.(({state, reason}) => { if (state === "idle" && rec && rec.mode === "dict" && ["not_granted","unavailable","upstream_error"].includes(reason)) { rec.mode = "type"; rec.err = reason; renderRec(); } });
+      setStatus("mic", "on", "Voice: speak into the mic"); }
+    else setStatus("mic", "off", "Voice: type your voice notes (mic needs Chrome or the desktop app)"); });
+  use("tts").then(t => { CAP.tts = t; });
+  use("user").then(async u => { CAP.user = u; if (u) { try { CAP.uid = await u.id(); } catch (e) {} } });
+  use("db").then(db => { CAP.db = db; setStatus("log", db ? "on" : "off", db ? "Demo log: on — each run is saved for Claude" : "Demo log: not saving in this view (sign in)"); });
+}
+
+// =====================================================================================================
+// Boot
+// =====================================================================================================
+function boot(data){
+  S = (data && data.S && data.S.v === 1) ? data.S : (loadLocal() || freshState());
+  const sel = $("#scenario"); sel.innerHTML = Object.entries(SCENARIOS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join(""); sel.value = S.scenario in SCENARIOS ? S.scenario : "free";
+  sel.addEventListener("change", () => { startOver(sel.value); toast(`${SCENARIOS[sel.value].label}: press Play next step, or type yourself.`); });
+  $("#btnStep").addEventListener("click", playNext);
+  $("#btnAuto").addEventListener("click", playAll);
+  $("#btnReset").addEventListener("click", () => startOver($("#scenario").value));
+  $("#btnNote").addEventListener("click", saveNote);
+  $("#mClose").addEventListener("click", () => $("#modal").hidden = true);
+  $("#modal").addEventListener("click", e => { if (e.target.id === "modal") $("#modal").hidden = true; });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { $("#modal").hidden = true; if (UI.sheet) { const p = UI.sheet; UI.sheet = null; renderSheet(p); } } });
+  window.matchMedia("(max-width:680px)").addEventListener?.("change", render);
+  buildPhones(); render(); syncControls(); initCaps();
+  window.claude?.hot?.snapshot?.(() => ({S}));
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+</script>

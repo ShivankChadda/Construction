@@ -530,7 +530,7 @@ _QTY_FIRST = re.compile(
 )
 _SLIP_REFS = re.compile(r"^\s*(?P<refs>(?:[a-z]\d+(?:\s*(?:-|to|se)\s*[a-z]?\d+)?[\s,&]*(?:and\s+|aur\s+)?)+)\s*[-:]?\s*(?P<rest>.*)$",
                         re.IGNORECASE)
-_SLIP_VENDOR = re.compile(r"^(?:from\s+)?(?P<vendor>[a-z][a-z .&']*?)(?:\s+se)?\s*@?\s*(?:rs\.?\s*)?(?P<rate>\d+(?:\.\d+)?)?\s*(?:/\s*\w+)?\s*$",
+_SLIP_VENDOR = re.compile(r"^(?:from\s+)?(?P<vendor>[a-z][a-z .&']*?)(?:\s+se)?\s*@?\s*(?:(?<![a-z])rs\.?\s*)?(?P<rate>\d+(?:\.\d+)?)?\s*(?:/\s*\w+)?\s*$",
                           re.IGNORECASE)
 _NOTE_ACTIONS = [
     ("DROP", re.compile(r"\b(not needed|no need|cancel(?:led)?|drop|zarurat nahi|nahi chahiye)\b", re.IGNORECASE)),
