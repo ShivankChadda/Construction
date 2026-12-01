@@ -20,6 +20,6 @@ sheets for Car Nicobar, through eight steps:
 Then five cases that go differently (not available, a dropped line, a bill that doesn't match, short at site, a
 purchase without approval) and a recap card per person.
 
-- The film: Google Drive, `Kailash Construction/Purchase Desk workflow (Hindi)/` (links in `LOG.md`).
+- The film: Google Drive, [`Kailash Construction/Purchase Desk workflow (Hindi)/`](https://drive.google.com/drive/folders/1vJZH5pCIkku5Q0KU4QBGlnu0CPTXPOZh) ([film](https://drive.google.com/file/d/1PQfVP_XIE0JKCENiA7jzvZvLrI4y8K_c/view), [English subtitles](https://drive.google.com/file/d/1eGJXuk7SMdxMgXMVqRFE8loKFVmL_pGi/view)).
 - How it was made, the checks and every decision: [`LOG.md`](LOG.md).
 - Rebuild: the commands at the end of `LOG.md`.

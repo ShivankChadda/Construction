@@ -110,6 +110,7 @@ English · Delivery: Google Drive, next to the October tutorial
 
 | # | Date | Cut | Where | QC |
 |---|---|---|---|---|
+| 1 | 12-01 | first cut, 10:37, 13 chapters; English subtitles (.srt) | Drive `Kailash Construction/Purchase Desk workflow (Hindi)/` ([folder](https://drive.google.com/drive/folders/1vJZH5pCIkku5Q0KU4QBGlnu0CPTXPOZh), [film](https://drive.google.com/file/d/1PQfVP_XIE0JKCENiA7jzvZvLrI4y8K_c/view), [subtitles](https://drive.google.com/file/d/1eGJXuk7SMdxMgXMVqRFE8loKFVmL_pGi/view)), MD5 verified | `qc.py` PASS: h264 1920x1080 30 fps, −14.2 LUFS, −1.5 dBTP, no black, no freeze, no silence; text check 0 on all 18 scenes; speech check clean after retakes; fact audit closed; review pages all opened. No thumbnail (not a YouTube upload) |
 
 ## Feedback rounds
 
