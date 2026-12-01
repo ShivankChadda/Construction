@@ -1,0 +1,12 @@
+{
+  "name": "purchase-desk-workflow-web",
+  "private": true,
+  "description": "Purchase Desk workflow film (Hindi voice, English screen): HTML/SVG + GSAP, captured frame by frame with Playwright",
+  "type": "module",
+  "dependencies": {
+    "@fontsource/inter": "5.2.5",
+    "@fontsource/archivo": "5.2.5",
+    "@fontsource/ibm-plex-mono": "5.2.5",
+    "gsap": "3.13.0"
+  }
+}

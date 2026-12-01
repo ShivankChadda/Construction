@@ -1,0 +1,105 @@
+# Log: Purchase Desk workflow film (Hindi voice)
+
+Folder `video-workflow/` of the Construction repo · started 2026-12-01 · branch `claude/festive-galileo-pknpkw`. Built
+with the youtube repo's methods (its Hindi web engine from film 07, its Sarvam narration, its speech check, its text
+check and quality gate), but it is a training film for the company, not a YouTube channel film, so it lives next to
+the bot it explains, as the October tutorial (`video/` on `claude/purchase-desk-tutorial-video`) did.
+
+Channel: none (a training film for Kailash Engineering Company) · Voice: Hindi, Sarvam Bulbul v3 `aditya` · Screen:
+English · Delivery: Google Drive, next to the October tutorial
+
+## Brief (the user's words, verbatim)
+
+> I want you to make me a workflow video for our AI bot. We have discussed it many times. We also made a prompt of it,
+> or the workflow artifact of it, which was very helpful. Now I want you to make a video in Hindi which will explain the
+> workflow to my father, to Abbas, who is logistic head, to engineer, say Chandramohan, and to my accountant Krishna.
+> The workflow is very simple. I want you to, it shouldn't be like clip art based video. It should be professional but
+> also animated. People should be wanting to watch that video, but it should not be like clip art kind of thing.
+> Anyways, what happens is when engineer sends his material list on Kailash material group, sometimes it is very
+> straightforward and Abbas knows where to order the items. But there are times, many times, where he has to discuss
+> with my father as to which item must be purchased from where. He needs to do the market research. He needs to gather
+> the rate. Now, all of these things should be done out of the AI bot. AI bot is basically a record keeper, which makes
+> sure that people abide to the system. So, for example, a requisition comes where he's supposed to get 5 tons of
+> steel, 200 kg of cement, 200 bags of cement, sorry, not 200 kg, 10 tons of stone, five doors, 100 sheets, aluminum
+> sheets, okay? So now he already knows where he have to get the items for some of them. For example, he knows that
+> cement has to be purchased from car traders. That is basically from where we always get, and my father has already
+> pre-guided him to get it from there. Whereas he doesn't know where to get the doors. He would have to do the market
+> research. He goes to current trading, he goes to Om traders, he goes to Hira Metal, and he gathered the rate. Now he
+> cannot pre-tell the AI that he has to get these items from these. So no indent has to be raised. All the discussions
+> are done off the AI bot. He goes to these shops, he gets the rate, he discusses with my father, because there are
+> many other things that goes into the purchasing, the relationship we have with the shopkeeper, the credit limit they
+> are ready to pay us, which only my father knows. After all that discussion, my father then tells him that, okay,
+> Abbas, we can get doors from Om Trader. At that point, Abbas would raise the AI, the doors inquiry to the AI bot, and
+> he would suggest that, this is where we are going to get it. Once the list is ready, AI bot, as it does its work, it
+> sorts the item per shops, it sends it to my father for approval. My father approves it, and then when my father
+> approves it, then the accountant comes into the play. He prints out the indent. That indent is given to the Abbas.
+> Abbas then, now after this, all the work is done on like actual field by Abbas. He goes to shops, he purchases
+> everything, he gets the bill. Now again, AI bot comes into the play. When all the purchases are done, the bills are
+> shared by accountant. Accountant share those bills to the AI bot. Abbas shares all the dispatch details, all the
+> delivery slips are made, and then it is sent to the site engineer, Chandramohan. He gets a list that these items are
+> arriving by MV Kalighat ship. Then on site, Chandramohan, what he's going to do is he's going to print that delivery
+> dispatch slip, and once the things arrive, he's going to take it, and then he's going to tell the AI bot that yes, we
+> have received it. So all the things are recorded on our system forever. Now I want you to make a very detailed
+> video. You can think about other scenarios as well. You can fill in the details, and it should be in Hindi. You can
+> use Sarvam API for Hindi. Just make me the complete video. You already have the idea what we are supposed to do. We
+> have been discussing it for a very long time. Go for it.
+
+## Decisions
+
+- **The flow is the 29 Nov demo's** ("KEC Purchase Desk Demo" artifact: four phones, Krishna prints indents and uploads
+  bills), which matches the brief: requirement → market (outside the bot) → shops into the bot → approval → indents
+  printed by Krishna → purchase and bills (Krishna sends them) → dispatch → received at site. Every bot message on
+  screen is written as the demo's bot writes it (emoji, bold, refs), trimmed where a line would only confuse.
+- **Names from the user's own records:** "car traders" is **M/s Kar Traders** and "current trading" is **Karan Trading
+  (I) Pvt Ltd** (both vendors in the company's Zoho Books); Om Traders and Hira Metals are the bot's known vendors.
+  Chandramohan is the Car Nicobar engineer in the bot's roster. The approver is "चड्ढा साहब" in the narration (what the
+  team says; the October film's choice) and **Munishwer Chander Chadda** (MCC) on the signed papers, the name the user
+  gave in October.
+- **Screen in English, voice in Hindi** (the user's rule for the Purchase Desk films, 20 Oct 2026, round 1 of the
+  tutorial: "The text shouldn't be in Hindi. Keep it in English."; youtube repo L284). English subtitles as a sidecar.
+- **Voice: Sarvam Bulbul v3, `aditya`, pace 1.0, temperature 0.45** (as asked; the youtube repo's Hindi voice from
+  film 07). All Devanagari, numbers as words. 1,416 words, 9.5 min of speech, 149 words a minute.
+- **Not clip art:** no drawn people. People are avatars with initials in their role colour (site engineer orange,
+  logistics teal, approver gold, accounts violet, the bot green); things are one family of line icons; the bot's real
+  output is shown in WhatsApp-style phones and its real papers (purchase slip, indent, delivery slip) on paper. A
+  night-blue stage, Archivo and Inter type, an 8-step rail across the top that lights each step as the narrator
+  reaches it. The look was shown to the user as a still (`docs/look_step1.png`) before the other scenes were built
+  (youtube repo L283).
+- **Example numbers** (illustrative, consistent): last rates TMT ₹68,000/MT, cement ₹460/bag, stone ₹2,100/MT,
+  sheets ₹1,450/sheet; door quotes Karan Trading ₹8,400, Om Traders ₹8,650, Hira Metals ₹8,900; estimated total
+  ₹6,41,250. Karan Trading is the cheapest and Chadda Sahab still picks Om Traders: the point of step 2.
+- **Shape:** 13 chapters, 10:18. The story follows one list end to end, then five cases that go differently, a
+  recap card per person, and the line to remember: "बात कहीं भी हो, रिकॉर्ड एक ही जगह" (Talk anywhere, record in one
+  place).
+- **Build:** the kit (`web/lib/kit.js`, `style.css`, `icons.js`) was built and proven on Step 1; the other scenes were
+  built by four parallel builders from the same kit and brief, each checked with stills and the text check.
+
+## Checks
+
+- Speech check (`youtube-/tools/asr_check.py`, Sarvam read-back): first pass 4 FAIL, 23 WARN. Fixes: button names
+  said with "का बटन" ("ऑल रिसीव्ड का बटन" had been heard as "और रिसीव्ड"); `src/retake.py` asked for up to four more
+  takes of every sentence that read back above 3% and kept the clearest (इंडेंट had been heard as इंडियन, इवेंट,
+  इंटेंट). Remaining flags are spellings (पर्चेज़/परचेस, चड्ढा written in Latin letters).
+
+## Deliveries
+
+| # | Date | Cut | Where | QC |
+|---|---|---|---|---|
+
+## Feedback rounds
+
+| # | Date | The user said (verbatim) | What was wrong | Fix and commit |
+|---|---|---|---|---|
+
+## Rebuild
+
+```bash
+cd video-workflow/src
+python3 narration.py          # Sarvam narration (cached; only changed sentences cost credits)
+python3 retake.py             # clearest take of each sentence, by read-back (then narration.py again)
+python3 timeline.py           # build/timing.json
+cd ../web && npm install && ln -s /opt/node-tools/node_modules/playwright node_modules/playwright && cd ..
+node web/render.mjs --textcheck --step 0.1
+node web/render.mjs --jobs 3  # build/scenes/*.mp4 (+ sound cues)
+cd src && python3 assemble.py && python3 audio.py && python3 mux.py && python3 captions.py
+```

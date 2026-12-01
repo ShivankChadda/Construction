@@ -1,0 +1,5 @@
+build/*
+!build/narration/
+build/narration/*.wav
+output/
+web/node_modules/
