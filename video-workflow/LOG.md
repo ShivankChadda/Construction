@@ -80,6 +80,19 @@ English · Delivery: Google Drive, next to the October tutorial
   said with "का बटन" ("ऑल रिसीव्ड का बटन" had been heard as "और रिसीव्ड"); `src/retake.py` asked for up to four more
   takes of every sentence that read back above 3% and kept the clearest (इंडेंट had been heard as इंडियन, इवेंट,
   इंटेंट). Remaining flags are spellings (पर्चेज़/परचेस, चड्ढा written in Latin letters).
+- **Fact audit** (an independent agent, every line against the 29 Nov demo's code and `src/purchasebot`): 55 of 65
+  supported, 1 wrong, 9 overstated. Reworded and re-voiced:
+  - x2 (wrong): "N4 nahi mila" is said while Abbas names the shops (after approval the bot answers "N4 is not an open
+    requirement"), and the site is told when the slip goes out, not at once;
+  - a3, x3: "3 nahi" shows what stays approved and takes one Confirm tap; "haan"/"nahi" act at once;
+  - x4: Krishna sees a bill's warnings first; once he records it, the bill reaches Chadda Sahab and Abbas with them;
+  - s5: the alerts are a new shop, a rate above last time, the same thing bought recently ("more than the site asked"
+    is only in the older Python bot);
+  - m8: the morning list shows an item's age once it has waited three days;
+  - a2: "about 6.41 lakh" (the total is ₹6,41,250); w4: "no paper carries your signature" (a rejected slip still
+    names him); b2: the indent's rule, which the bill check enforces; h4 (English only): "keeps watch".
+  - Kept on the user's own words: s4 "sorts the items by shop" (the brief: "it sorts the item per shops"). The slip
+    lists items by site with each one's shop and a shop count; it is split by shop at the indents.
 
 ## Deliveries
 

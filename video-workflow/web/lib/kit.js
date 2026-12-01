@@ -139,8 +139,11 @@
         });
       };
       gsap.set(ns.map((n) => n.querySelector(".ring")), { opacity: 0 });
+      // the previous step, when this scene animates it from "now" to done, is not set done up front (it would show
+      // its check on the previous actor's colour for the first half second)
+      const animPrev = !o.held && !o.build && active >= 2 && prevDone === active - 1;
       ns.forEach((n, i) => {
-        if (i < prevDone) { setDone(n, true); n.querySelector(".bar i").style.transform = "scaleX(1)"; }
+        if (i < prevDone && !(animPrev && i === active - 2)) { setDone(n, true); n.querySelector(".bar i").style.transform = "scaleX(1)"; }
       });
       if (o.build) {
         // the journey scene: the rail is built step by step, from t over dur
