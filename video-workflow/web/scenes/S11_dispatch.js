@@ -36,16 +36,20 @@ scene((S) => {
   // ------------------------------------------------------------ the delivery slip is made, and goes to Chandramohan
   const slip = k.paper("delivery", { x: 600, y: 590, scale: 0.72, z: 15, hidden: true });
   const tSlip = T.w("d3", "डिलीवरी स्लिप बनाता", -0.1);
-  k.pop(slip, tSlip, { from: 0.7, dur: 0.5, ease: "back.out(1.4)" });
+  // the slip cuts in opaque and grows (a fading paper would show the ship's label through it)
+  tl.set(slip, { autoAlpha: 1 }, tSlip);
+  tl.fromTo(slip, { scale: 0.45 }, { scale: 0.72, duration: 0.5, ease: "back.out(1.4)", immediateRender: false }, tSlip);
 
   const pc = k.phone({ x: 1450, y: 598, scale: 0.93, title: "Purchase Desk", sub: "bot · Chandramohan's phone", av: "desk", clock: "9:15", z: 6 });
   gsap.set(pc.el, { autoAlpha: 0 });
   const tSwap = T.w("d3", "सीधे चंद्रमोहन", -0.2);
-  tl.to(pa.el, { x: 340, autoAlpha: 0, duration: 0.45, ease: "power2.in" }, tSwap);
-  tl.fromTo(pc.el, { autoAlpha: 0, x: 340 }, { autoAlpha: 1, x: 0, duration: 0.55, ease: "power3.out", immediateRender: false }, tSwap + 0.35);
+  // one phone leaves before the other arrives (never two chats faded over each other)
+  tl.to(pa.el, { x: 120, autoAlpha: 0, duration: 0.35, ease: "power2.in" }, tSwap);
+  tl.fromTo(pc.el, { autoAlpha: 0, x: 120 }, { autoAlpha: 1, x: 0, duration: 0.5, ease: "power3.out", immediateRender: false }, tSwap + 0.4);
   // the paper flies into his phone and becomes the PDF bubble
   const tFly = T.w("d3", "भेजता है", -0.2);
-  tl.to(slip, { left: 1450, top: 520, scale: 0.08, autoAlpha: 0, duration: 0.7, ease: "power2.in" }, tFly);
+  tl.to(slip, { left: 1450, top: 520, scale: 0.05, duration: 0.7, ease: "power2.in" }, tFly);
+  tl.set(slip, { autoAlpha: 0 }, tFly + 0.7);
   pc.add(-1, { sys: "TODAY" });
   pc.add(tFly + 0.6, { dir: "in", doc: { name: "DSP-0001.pdf", meta: "1 page · PDF" }, text: "DSP-0001 delivery slip", time: "9:15" });
   const msg = pc.add(tFly + 1.1, { dir: "in", text: "🚚 *Delivery slip DSP-0001 → Nicobar*\n_via MV Kalighat · sent by Abbas_\n\n1. N1 TMT steel — 5 mt\n2. N2 Cement OPC 53 — 200 bag\n3. N3 Stone aggregate 20 mm — 10 mt\n4. N4 Doors — 5 nos\n5. N5 Aluminium sheets — 100 sheet\n\nWhen it reaches site, tap *All received*, or *Short/damaged* to tell what actually came.",

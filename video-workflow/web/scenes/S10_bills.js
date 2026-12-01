@@ -23,11 +23,11 @@ scene((S) => {
   cards.forEach((c, i) => k.in(c, 0.2 + i * 0.1, { dy: -20 }));
 
   // he goes shop to shop: his token travels, each indent lands at its shop, the shop gives its items back
-  const tok = k.avatar("logi", { size: 76, x: 300, y: 520, z: 9, hidden: true });
+  const tok = k.avatar("logi", { size: 76, x: 470, y: 560, z: 9, hidden: true });
   const tGo = T.w("b2", "दुकानों पर जाते", -0.4);
   tl.set(tok, { autoAlpha: 1 }, tGo);
   const stops = XS.map((x) => [x - 40, 445]);
-  const path = `M 300 520 C 400 445, ${stops[0][0] - 120} 445, ${stops[0][0]} 445 L ${stops[1][0]} 445 L ${stops[2][0]} 445`;
+  const path = `M 470 560 C 520 445, ${stops[0][0] - 120} 445, ${stops[0][0]} 445 L ${stops[1][0]} 445 L ${stops[2][0]} 445`;
   const dur = 3.6;
   k.along(tok, path, tGo, dur, { ease: "power1.inOut" });
   const tArr = [tGo + 1.0, tGo + 2.25, tGo + 3.5];
@@ -39,7 +39,7 @@ scene((S) => {
     tl.to(inds[i], { left: XS[i] + 150, top: 352, scale: 0.42, duration: 0.6, ease: "power3.inOut" }, tArr[i] - 0.5);
     tl.fromTo(cards[i], { borderColor: "rgba(190,215,240,.18)" }, { borderColor: teal, duration: 0.3, immediateRender: false }, tArr[i]);
     chipsAt[i].forEach((ref, j) => {
-      const c = k.chip(ref, { ref: true, x: XS[i], y: 590 + j * 104, z: 7, w: 410 });
+      const c = k.chip(ref, { ref: true, x: XS[i], y: 590 + j * 104, z: 7, w: 440 });
       gsap.set(c, { scale: 0.9 });
       k.in(c, tArr[i] + 0.25 + j * 0.2, { dy: -30 });
       allChips.push(c);

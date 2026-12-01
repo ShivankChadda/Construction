@@ -54,7 +54,7 @@ scene((S) => {
   [H.art, H.ship, ...H.labs].forEach((el) => S.out(el, tG3 + 0.35));
   tl.to(slip, { left: 560, top: 610, scale: 0.66, duration: 0.8, ease: "power3.inOut" }, tG3 + 0.2);
   const pc = k.phone({ x: 1450, y: 598, scale: 0.93, title: "Purchase Desk", sub: "bot · Chandramohan's phone", av: "desk", clock: "8:40" });
-  k.in(pc.el, tG3 + 0.4, { dx: 60, dy: 0 });
+  k.in(pc.el, tG3 + 1.0, { dx: 60, dy: 0 });   // after the slip has moved out of its way
   pc.add(-1, { sys: "5 DECEMBER" });
   pc.add(-1, { dir: "in", doc: { name: "DSP-0001.pdf", meta: "1 page · PDF" }, text: "DSP-0001 delivery slip", time: "9:15" });
   const msg = pc.add(-1, { dir: "in", text: "🚚 *Delivery slip DSP-0001 → Nicobar*\n_via MV Kalighat · sent by Abbas_\n\n1. N1 TMT steel — 5 mt\n2. N2 Cement OPC 53 — 200 bag\n3. N3 Stone aggregate 20 mm — 10 mt\n4. N4 Doors — 5 nos\n5. N5 Aluminium sheets — 100 sheet\n\nWhen it reaches site, tap *All received*, or *Short/damaged* to tell what actually came.",
@@ -62,7 +62,7 @@ scene((S) => {
   const tTap = T.w("g3", "ऑल रिसीव्ड का बटन", 0.2);
   pc.tap(tTap, msg, 0);
   pc.add(tTap + 0.7, { dir: "in", text: "✅ *DSP-0001* — all received at Nicobar. Thank you.", time: "8:41" });
-  k.recorded(tTap + 0.9, "DSP-0001 · all received at Car Nicobar · by Chandramohan · 7 Dec, 8:41", { hold: 3.0 });
+  k.recorded(tTap + 0.9, "DSP-0001 · all received · by Chandramohan · 7 Dec, 8:41", { hold: 3.0, x: 640 });
 
   // the site's stock, counted up from what actually arrived
   const tStock = T.w("g3", "स्टॉक", -0.2);
