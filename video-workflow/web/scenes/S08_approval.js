@@ -132,5 +132,5 @@ scene((S) => {
   tl.fromTo(stamp, { autoAlpha: 0, scale: 2.6, rotation: -30 }, { autoAlpha: 1, scale: 1, rotation: -12, duration: 0.32, ease: "power4.in", immediateRender: false }, T.w("a6", "मोहर", -0.25));
   tl.fromTo(signed, { x: 0 }, { x: 4, duration: 0.05, yoyo: true, repeat: 3, immediateRender: false }, T.w("a6", "मोहर", 0.07));
   hl(cd, T.w("a6", "वेरिफ़िकेशन कोड", -0.1));
-  k.recorded(T.w("a6", "लग जाता", -0.2), "PS-0001 approved · reply “haan” · 3 Dec, 11:20", { x: 1400, hold: Infinity });
+  k.recorded(T.w("a6", "लग जाता", -0.2), "PS-0001 approved · reply “haan” · 5 Dec, 11:20", { x: 1400, hold: Infinity });
 });

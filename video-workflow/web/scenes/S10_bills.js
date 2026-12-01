@@ -137,7 +137,7 @@ scene((S) => {
   const tLast = T.w("b5", "पिछला रेट बन जाते", -0.4);
   k.in(lr, tLast - 0.9, { dx: -24, dy: 0 });
   lr.querySelectorAll(".dt").forEach((d, i) => {
-    S.onFrame((t) => { d.textContent = t >= tLast + 0.2 + i * 0.25 ? "4 Dec" : "18 Nov"; });
+    S.onFrame((t) => { d.textContent = t >= tLast + 0.2 + i * 0.25 ? "6 Dec" : "18 Nov"; });
     tl.fromTo(d, { color: "#8197AF" }, { color: "#3DDC84", duration: 0.3, immediateRender: false }, tLast + 0.2 + i * 0.25);
   });
   k.recorded(tLast + 0.6, "Bill BL-0001 · Kar Traders · ₹1,13,000 · matches IND-0001-1", { x: 720, hold: Infinity });

@@ -186,6 +186,22 @@ def fx_track():
     return x, len(used)
 
 
+def limit(x, thr):
+    """A look-ahead peak limiter: the few voice peaks above `thr` are pulled down over 5 ms and let go over 80 ms,
+    so loudnorm can lift the film to -14 LUFS in its linear mode without passing -2 dBTP (first cut: -14.8 LUFS)."""
+    from scipy.ndimage import minimum_filter1d
+    a = np.abs(x).max(axis=1)
+    g = np.minimum(1.0, thr / np.maximum(a, 1e-9))
+    g = minimum_filter1d(g, int(0.005 * SR) * 2 + 1)            # look ahead and behind 5 ms
+    rel = np.exp(-1 / (0.08 * SR))
+    out = np.empty_like(g)
+    cur = 1.0
+    for i in range(len(g)):                                     # instant attack (already looked ahead), slow release
+        cur = g[i] if g[i] < cur else g[i] + (cur - g[i]) * rel
+        out[i] = cur
+    return (x * out[:, None]).astype(np.float32)
+
+
 def main():
     v = voice_track()
     speak = speaking(v)
@@ -210,6 +226,7 @@ def main():
         g = 10 ** (min(0.0, (Lv - FX_UNDER) - mom.max()) / 20)
         fx *= g
     mix = np.stack([v, v], 1) + b + fx
+    mix = limit(mix, 10 ** (-6.5 / 20))
     peak = np.abs(mix).max()
     if peak > 0.98:
         mix *= 0.98 / peak

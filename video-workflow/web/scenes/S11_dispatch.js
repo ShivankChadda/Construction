@@ -23,7 +23,7 @@ scene((S) => {
   const pa = k.phone({ x: 1450, y: 598, scale: 0.93, title: "Purchase Desk", sub: "bot · Abbas's phone", av: "desk", clock: "9:14" });
   const tPhone = T.w("d2", "अब्बास जी बॉट", -0.4);
   k.in(pa.el, tPhone, { dx: 60, dy: 0 });
-  pa.add(-1, { sys: "4 DECEMBER" });
+  pa.add(-1, { sys: "6 DECEMBER" });
   pa.add(-1, { dir: "in", text: "✅ All 3 bills recorded for *PS-0001*.\n\nWhen it's loaded, send the delivery slip: *dispatch N1 N2 <ship or bus>*, e.g. _dispatch N1 N2 MV Campbell Bay_.", time: "5:31 PM" });
   pa.add(-1, { sys: "TODAY" });
   const tType = T.w("d2", "लिखते हैं", -0.1), tSend = T.w("d2", "डिस्पैच, एन वन", 0.5);

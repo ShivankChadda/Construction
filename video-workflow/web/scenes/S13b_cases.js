@@ -22,7 +22,7 @@ scene((S) => {
   mark(bc[3], T.w("x4", "लगा दिया", -0.6));
   const ck = chatCard(S, k, { x: 1080, y: 660, w: 640, h: 640, title: "Purchase Desk", sub: "bot · Krishna's phone", hidden: true });
   k.in(ck.el, t3 + 0.5, { dy: 30 });
-  ck.add(-1, { dir: "in", text: "✅ *BL-0001* (shop bill) recorded and sent to Chadda Sahab, Abbas.", time: "4 Dec" });
+  ck.add(-1, { dir: "in", text: "✅ *BL-0001* (shop bill) recorded and sent to Chadda Sahab, Abbas.", time: "6 Dec" });
   ck.add(T.w("x4", "बिल बना दिया", -0.2), { dir: "out", text: "📷 Photo · bill KT/1203", time: "5:02 PM" });
   const chk = ck.add(T.w("x4", "बॉट बिल पर", -0.2), { dir: "in", text: "🧾 *Bill BL-0002* — Kar Traders (no. KT/1203)\nAgainst indent *IND-0001-1*\n\n1. Cement OPC 53 — 210 bag × 495 = *1,03,950*\n    ⚠️ Billed 210 bag; approved 200 bag\n    ⚠️ Rate ₹495 is 7.6% above last ₹460 (Kar Traders, 18 Nov)\n\n*Total 1,03,950*",
     time: "5:02 PM", btns: ["✅ Record bill"] });
@@ -63,7 +63,7 @@ scene((S) => {
   tl.to(line.querySelector(".gap"), { opacity: 1, duration: 0.35 }, tArr + 0.7);
   const cs = chatCard(S, k, { x: 1080, y: 660, w: 640, h: 640, title: "Purchase Desk", sub: "bot · Chandramohan's phone", hidden: true });
   k.in(cs.el, t4 + 0.6, { dy: 30 });
-  const dsp = cs.add(-1, { dir: "in", text: "🚚 *Delivery slip DSP-0001 → Nicobar*\n_via MV Kalighat · sent by Abbas_\n\n1. N1 TMT steel — 5 mt\n…\n5. N5 Aluminium sheets — 100 sheet", time: "5 Dec", btns: ["✅ All received", "⚠️ Short/damaged"] });
+  const dsp = cs.add(-1, { dir: "in", text: "🚚 *Delivery slip DSP-0001 → Nicobar*\n_via MV Kalighat · sent by Abbas_\n\n1. N1 TMT steel — 5 mt\n…\n5. N5 Aluminium sheets — 100 sheet", time: "7 Dec", btns: ["✅ All received", "⚠️ Short/damaged"] });
   const tShort = T.w("x5", "शॉर्ट या डैमेज्ड", 0.2);
   cs.tap(tShort, dsp, 1);
   cs.add(tShort + 0.6, { dir: "in", text: "Tell me what actually came for DSP-0001:\n1. TMT steel — 5 mt\n…\n5. Aluminium sheets — 100 sheet\n\nReply like *1-45, 3-0* (line – qty received).", time: "8:44" });
@@ -87,7 +87,7 @@ scene((S) => {
   const refLine = [...bill5.querySelectorAll("div")].find((d) => d.textContent.startsWith("To: "));
   const c5 = chatCard(S, k, { x: 1080, y: 660, w: 640, h: 640, title: "Purchase Desk", sub: "bot · Krishna's phone", hidden: true });
   k.in(c5.el, t5 + 0.6, { dy: 30 });
-  c5.add(-1, { dir: "in", text: "✅ *BL-0002* (shop bill) recorded and sent to Chadda Sahab, Abbas — with its warnings.", time: "4 Dec" });
+  c5.add(-1, { dir: "in", text: "✅ *BL-0002* (shop bill) recorded and sent to Chadda Sahab, Abbas — with its warnings.", time: "6 Dec" });
   c5.add(T.w("x6", "तो उसका बिल", -0.2), { dir: "out", text: "📷 Photo · bill OT/0458", time: "6:10 PM" });
   const tNone = T.w("x6", "किसी इंडेंट से", 0.0);
   if (refLine) mark(refLine, tNone - 0.3);

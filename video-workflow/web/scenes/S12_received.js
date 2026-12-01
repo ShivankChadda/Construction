@@ -55,14 +55,14 @@ scene((S) => {
   tl.to(slip, { left: 560, top: 610, scale: 0.66, duration: 0.8, ease: "power3.inOut" }, tG3 + 0.2);
   const pc = k.phone({ x: 1450, y: 598, scale: 0.93, title: "Purchase Desk", sub: "bot · Chandramohan's phone", av: "desk", clock: "8:40" });
   k.in(pc.el, tG3 + 1.0, { dx: 60, dy: 0 });   // after the slip has moved out of its way
-  pc.add(-1, { sys: "5 DECEMBER" });
+  pc.add(-1, { sys: "7 DECEMBER" });
   pc.add(-1, { dir: "in", doc: { name: "DSP-0001.pdf", meta: "1 page · PDF" }, text: "DSP-0001 delivery slip", time: "9:15" });
   const msg = pc.add(-1, { dir: "in", text: "🚚 *Delivery slip DSP-0001 → Nicobar*\n_via MV Kalighat · sent by Abbas_\n\n1. N1 TMT steel — 5 mt\n2. N2 Cement OPC 53 — 200 bag\n3. N3 Stone aggregate 20 mm — 10 mt\n4. N4 Doors — 5 nos\n5. N5 Aluminium sheets — 100 sheet\n\nWhen it reaches site, tap *All received*, or *Short/damaged* to tell what actually came.",
     time: "9:15", btns: ["✅ All received", "⚠️ Short/damaged"] });
   const tTap = T.w("g3", "ऑल रिसीव्ड का बटन", 0.2);
   pc.tap(tTap, msg, 0);
   pc.add(tTap + 0.7, { dir: "in", text: "✅ *DSP-0001* — all received at Nicobar. Thank you.", time: "8:41" });
-  k.recorded(tTap + 0.9, "DSP-0001 · all received · by Chandramohan · 7 Dec, 8:41", { hold: 3.0, x: 640 });
+  k.recorded(tTap + 0.9, "DSP-0001 · all received · by Chandramohan · 9 Dec, 8:41", { hold: 3.0, x: 640 });
 
   // the site's stock, counted up from what actually arrived
   const tStock = T.w("g3", "स्टॉक", -0.2);
@@ -86,11 +86,11 @@ scene((S) => {
   const ico = (name, c) => `<div class="av" style="width:60px;height:60px;color:${c};background:${c}22;border-width:2.5px"><span class="icon" style="width:32px;height:32px">${k.ICON(name, { sw: 3 })}</span></div>`;
   const entries = [
     ["किसने माँगा", ppl("site"), "Requirement", "Chandramohan · REQ-NIC-0001 · 5 items", "1 Dec, 10:40"],
-    ["किसने मंज़ूर", ppl("appr"), "Approved", "Chadda Sahab · reply “haan” · PS-0001", "3 Dec, 11:20"],
-    ["किस दुकान से", ico("shop", "#2EC4B6"), "Shops", "Kar Traders, Hira Metals, Om Traders", "3 Dec"],
-    ["किस रेट पर", ico("rupee", "#B392F0"), "Bills", "₹6,41,250 · 3 bills match their indents", "4 Dec"],
-    ["किस जहाज़ से", ico("ship", "#2EC4B6"), "Dispatched", "MV Kalighat · DSP-0001", "5 Dec"],
-    ["किसने लिया", ppl("site"), "Received", "Chandramohan · all received at Car Nicobar", "7 Dec, 08:40"],
+    ["किसने मंज़ूर", ppl("appr"), "Approved", "Chadda Sahab · reply “haan” · PS-0001", "5 Dec, 11:20"],
+    ["किस दुकान से", ico("shop", "#2EC4B6"), "Shops", "Kar Traders, Hira Metals, Om Traders", "5 Dec"],
+    ["किस रेट पर", ico("rupee", "#B392F0"), "Bills", "₹6,41,250 · 3 bills match their indents", "6 Dec"],
+    ["किस जहाज़ से", ico("ship", "#2EC4B6"), "Dispatched", "MV Kalighat · DSP-0001", "7 Dec"],
+    ["किसने लिया", ppl("site"), "Received", "Chandramohan · all received at Car Nicobar", "9 Dec, 08:40"],
   ];
   const rowH = entries.map(([, av, title, detail, when]) => `<div class="ent" style="display:flex;align-items:center;gap:24px;padding:12px 0;position:relative">
       ${av}<div style="flex:1;min-width:0"><div style="font:700 32px/1.15 var(--f-head)">${title}</div>

@@ -94,6 +94,18 @@ English · Delivery: Google Drive, next to the October tutorial
   - Kept on the user's own words: s4 "sorts the items by shop" (the brief: "it sorts the item per shops"). The slip
     lists items by site with each one's shop and a shop count; it is split by shop at the indents.
 
+- **Text check** (`web/render.mjs --textcheck`, occlusion-aware, 0.1 s step): 0 overlapping or cut text runs on all
+  18 scenes (one fix of mine: the notification over the group phone's header slides in opaque and leaves last).
+- **Review pages** (`youtube-/tools/review_grid.py --every 4`, 14 pages, all opened): one fault, the story's
+  calendar. The morning list said the doors waited 4 days (5 Dec) while the slip was signed 3 Dec and the bills
+  dated 4 Dec. The later dates moved two days (signed 5 Dec, bills 6 Dec, dispatch 7 Dec, received 9 Dec) in the kit
+  and five scenes; six scenes re-rendered (youtube repo L293, CHECKLIST V33).
+- **Sound:** narration −15.7 LUFS (speech); a synthesised pad and arpeggio bed and 53 soft UI sounds (message, send,
+  tap, step, "Recorded") 22.4 LU or more under the voice on every line; a 5 ms look-ahead limiter on the mix so
+  loudnorm reaches −14 LUFS in linear mode (first mux: −14.8).
+- **Quality gate** (`youtube-/tools/qc.py`): PASS, h264 1920x1080 30 fps, −14.2 LUFS, −1.5 dBTP, no black, no
+  freeze of 5 s, no silence of 3 s; no thumbnail (not a YouTube upload).
+
 ## Deliveries
 
 | # | Date | Cut | Where | QC |

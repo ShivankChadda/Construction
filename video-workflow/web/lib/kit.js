@@ -389,7 +389,7 @@
     const head = (title, right) => `<div class="ph"><div class="co"><b>${D.company}</b><small>${D.addr}</small></div>
       <div class="dt"><b>${title}</b>${right.map((r) => `<span>${r}</span>`).join("<br>")}</div></div>`;
     const sigBlock = (code, seed) => `<div class="sig"><div><div class="lb">APPROVED AND DIGITALLY SIGNED BY</div>
-      <div class="nm">${D.approver}</div><div style="font-size:17px">Approved on WhatsApp · 3 Dec 2026, 11:20 AM · Reply: “haan”</div>
+      <div class="nm">${D.approver}</div><div style="font-size:17px">Approved on WhatsApp · 5 Dec 2026, 11:20 AM · Reply: “haan”</div>
       <div class="cd">Verification code ${code}</div></div>
       <div style="display:flex;gap:16px;align-items:center"><div class="stamp"><div><small>APPROVED</small>MCC<small>KEC</small></div></div>${qr(seed)}</div></div>`;
     k.sigBlock = sigBlock;
@@ -417,7 +417,7 @@
           <div class="note"><b>Supply only these items and quantities.</b> No prices: the shop bills at its rate, and the bill is checked against this indent. Scan the QR code to check the indent is genuine.</div>
           ${sigBlock(o.code || "7Q4K-2M9P", no)}`;
       } else if (kind === "delivery") {
-        html = `${head("DELIVERY SLIP", [D.dsp, "5 Dec 2026"])}
+        html = `${head("DELIVERY SLIP", [D.dsp, "7 Dec 2026"])}
           <div style="font:700 15px var(--f-body);color:#66717F;letter-spacing:.06em">TO SITE</div>
           <div style="font:800 34px var(--f-head)">Car Nicobar · Chandramohan</div>
           <div style="font-size:20px;margin:6px 0 10px"><b>Sent by:</b> ${D.ship} &nbsp; · &nbsp; <b>Dispatched by:</b> Abbas</div>
@@ -430,7 +430,7 @@
         const sub = lines.reduce((a, l) => a + l[1] * l[2], 0);
         html = `<div style="display:flex;justify-content:space-between;border-bottom:2px solid #7A2E1F;padding-bottom:10px;margin-bottom:12px">
           <div><div style="font:800 34px var(--f-head);color:#7A2E1F">${o.shop.toUpperCase()}</div><div style="font-size:17px;color:#66717F">Building materials · Port Blair</div></div>
-          <div style="text-align:right;font-size:19px"><b>TAX INVOICE</b><br>No. ${o.no}<br>4 Dec 2026</div></div>
+          <div style="text-align:right;font-size:19px"><b>TAX INVOICE</b><br>No. ${o.no}<br>6 Dec 2026</div></div>
           <div style="font-size:19px;margin-bottom:8px">To: Kailash Engineering Company · Ref: <b>${o.indent}</b></div>
           <table><thead><tr><th>#</th><th>Item</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr></thead><tbody>
           ${lines.map((l, i) => `<tr><td>${i + 1}</td><td>${l[0]}</td><td class="n">${l[1]} ${l[3]}</td><td class="n">${inr(l[2])}</td><td class="n">${inr(l[1] * l[2])}</td></tr>`).join("")}</tbody></table>
