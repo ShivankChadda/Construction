@@ -78,6 +78,17 @@ class Chat:
         bid = next(b for b, t in msg.buttons if t.startswith(title_prefix) or title_prefix in t)
         self.bot.handle(Incoming(wamid=self.wamid(), phone=PHONES[who], kind="button", button_id=bid))
 
+    def active(self, *who: str) -> None:
+        """These people wrote to the bot just now, so WhatsApp's 24h window is open for them."""
+        for w in who:
+            self.db.kv_set(f"last_in:{PHONES[w]}", clock.now_iso())
+
+    def deliver_failures(self) -> None:
+        """Hand the bot the "failed" status webhooks Meta would send for undelivered messages."""
+        failures, self.wa.failures = self.wa.failures, []
+        for f in failures:
+            self.bot.on_delivery_failure(f)
+
     def press(self, who: str, button_id: str) -> None:
         self.bot.handle(Incoming(wamid=self.wamid(), phone=PHONES[who], kind="button", button_id=button_id))
 

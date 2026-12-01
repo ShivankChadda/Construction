@@ -16,6 +16,8 @@ import httpx
 log = logging.getLogger(__name__)
 
 # Meta error code when the person hasn't messaged us in 24h; only templates may be sent.
+# The Cloud API usually accepts such a message (HTTP 200 and a message ID) and reports
+# this code seconds later in a "failed" status webhook, so both paths must be handled.
 REENGAGEMENT_ERROR = 131047
 
 MAX_BUTTON_TITLE = 20
@@ -45,6 +47,15 @@ class Incoming:
     forwarded: bool = False  # forwarded from another chat, e.g. the site group
 
 
+@dataclass
+class DeliveryFailure:
+    """A message Meta accepted but could not deliver (a "failed" status webhook)."""
+    wamid: str  # ID of our outbound message
+    phone: str
+    code: int
+    reason: str
+
+
 class WhatsApp(Protocol):
     def send_text(self, to: str, text: str, reply_to: str = "") -> str: ...
     def send_buttons(self, to: str, body: str, buttons: list[tuple[str, str]], footer: str = "", reply_to: str = "") -> str: ...
@@ -67,9 +78,6 @@ def parse_webhook(payload: dict) -> list[Incoming]:
         for change in entry.get("changes", []):
             value = change.get("value", {})
             names = {c.get("wa_id"): c.get("profile", {}).get("name", "") for c in value.get("contacts", [])}
-            for st in value.get("statuses", []):
-                if st.get("status") == "failed":
-                    log.warning("WhatsApp delivery failed to %s: %s", st.get("recipient_id"), st.get("errors"))
             for m in value.get("messages", []):
                 msg = Incoming(
                     wamid=m.get("id", ""),
@@ -103,6 +111,20 @@ def parse_webhook(payload: dict) -> list[Incoming]:
                     msg.kind, msg.text = "reaction", m["reaction"].get("emoji", "")
                     msg.context_id = m["reaction"].get("message_id", "")
                 out.append(msg)
+    return out
+
+
+def parse_failures(payload: dict) -> list[DeliveryFailure]:
+    out: list[DeliveryFailure] = []
+    for entry in payload.get("entry", []):
+        for change in entry.get("changes", []):
+            for st in change.get("value", {}).get("statuses", []):
+                if st.get("status") != "failed":
+                    continue
+                err = (st.get("errors") or [{}])[0]
+                reason = (err.get("error_data") or {}).get("details") or err.get("title") or err.get("message") or "unknown"
+                log.warning("WhatsApp delivery failed to %s: %s", st.get("recipient_id"), st.get("errors"))
+                out.append(DeliveryFailure(st.get("id", ""), st.get("recipient_id", ""), int(err.get("code") or 0), reason))
     return out
 
 
@@ -250,16 +272,24 @@ class Sent:
 class FakeWhatsApp:
     """In-memory WhatsApp for tests and the terminal simulator."""
 
-    def __init__(self, media: dict[str, tuple[bytes, str]] | None = None, closed_windows: set[str] | None = None):
+    def __init__(self, media: dict[str, tuple[bytes, str]] | None = None, closed_windows: set[str] | None = None,
+                 sync_window_errors: bool = False):
         self.sent: list[Sent] = []
         self.media = media or {}
         self.closed_windows = closed_windows or set()  # phones outside the 24h window
+        # Like the real API, a message to a closed window is accepted and fails later (see
+        # `failures`); set sync_window_errors to have the send raise instead.
+        self.sync_window_errors = sync_window_errors
+        self.failures: list[DeliveryFailure] = []  # status webhooks Meta would send; tests deliver them
         self._ids = itertools.count(1)
         self.listeners: list = []
 
     def _record(self, s: Sent) -> str:
         if s.kind != "template" and s.to in self.closed_windows:
-            raise WhatsAppError(REENGAGEMENT_ERROR, "Re-engagement message")
+            if self.sync_window_errors:
+                raise WhatsAppError(REENGAGEMENT_ERROR, "Re-engagement message")
+            self.failures.append(DeliveryFailure(s.wamid, s.to, REENGAGEMENT_ERROR, "Re-engagement message"))
+            return s.wamid
         self.sent.append(s)
         for fn in self.listeners:
             fn(s)

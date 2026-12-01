@@ -4,7 +4,7 @@ from pathlib import Path
 from purchasebot import clock, store
 from purchasebot.llm import ParsedSlipLine, RuleParser, SlipParse
 from purchasebot.signing import canonical
-from purchasebot.whatsapp import FakeWhatsApp
+from purchasebot.whatsapp import DeliveryFailure, FakeWhatsApp
 
 from conftest import PHONES
 
@@ -271,15 +271,57 @@ def test_rejection_reopens_nothing_and_tells_everyone(chat):
     assert "already *rejected*" in chat.last("boss").body
 
 
-def test_outside_24h_window_falls_back_to_template(make_chat):
+def test_closed_window_reported_later_by_meta_falls_back_to_template(make_chat):
+    # The real API accepts a message to someone who hasn't written in 24h and only reports
+    # the failure (131047) seconds later in a status webhook.
     wa = FakeWhatsApp(closed_windows={PHONES["boss"]})
+    chat = make_chat(wa=wa)
+    chat.requisition("chandra", "cement 50 bags")
+    chat.slip("N1 Om Traders 420")
+    assert not wa.to(PHONES["boss"]) and len(wa.failures) == 3  # PDF, list and buttons all bounced
+    chat.deliver_failures()
+    boss = wa.to(PHONES["boss"])
+    assert [s.kind for s in boss] == ["template"] and "PS-0001" in boss[0].body  # one notification, not three
+    assert "Rajesh Chadda sees PS-0001 after tapping *Show details*" in chat.last("abbas").body
+
+    clock.freeze(clock.now() + timedelta(hours=5))
+    chat.bot.tick()  # the reminder knows the window is closed: straight to the template
+    assert chat.last("boss").kind == "template" and "Reminder" not in chat.last("boss").body and not wa.failures
+
+    chat.press("boss", "SHOW_PENDING")
+    assert chat.last("boss", "buttons").buttons[0][0].startswith("AP_YES")
+
+
+def test_closed_window_refused_at_send_falls_back_to_template(make_chat):
+    wa = FakeWhatsApp(closed_windows={PHONES["boss"]}, sync_window_errors=True)
     chat = make_chat(wa=wa)
     chat.requisition("chandra", "cement 50 bags")
     chat.slip("N1 Om Traders 420")
     tmpl = chat.last("boss")
     assert tmpl.kind == "template" and "PS-0001" in tmpl.body
-    chat.press("boss", "SHOW_PENDING")
-    assert chat.last("boss", "buttons").buttons[0][0].startswith("AP_YES")
+    sent = chat.last("abbas").body
+    assert "sent to Rajesh Chadda for approval" in sent and "after tapping *Show details*" in sent
+
+
+def test_known_stale_window_goes_straight_to_template(chat):
+    chat.say("boss", "pending")
+    clock.freeze(clock.now() + timedelta(hours=25))
+    chat.requisition("chandra", "cement 50 bags")
+    chat.slip("N1 Om Traders 420")
+    assert [s.kind for s in chat.wa.to(PHONES["boss"])][1:] == ["template"]  # no card attempted
+    assert not chat.wa.failures
+    assert "after tapping *Show details*" in chat.last("abbas").body
+
+
+def test_undeliverable_approver_tells_abbas_to_call(chat):
+    chat.requisition("chandra", "cement 50 bags")
+    chat.slip("N1 Om Traders 420")
+    card = chat.last("boss", "buttons")
+    chat.bot.on_delivery_failure(DeliveryFailure(card.wamid, PHONES["boss"], 131026, "Message undeliverable"))
+    assert "could not deliver PS-0001 to Rajesh Chadda (Message undeliverable). Please call." in chat.last("abbas").body
+    n = len(chat.wa.to(PHONES["abbas"]))
+    chat.bot.on_delivery_failure(DeliveryFailure(card.wamid, PHONES["boss"], 131026, "Message undeliverable"))
+    assert len(chat.wa.to(PHONES["abbas"])) == n  # told once per list
 
 
 def test_reminders_and_daily_backup(chat):

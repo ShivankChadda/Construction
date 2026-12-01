@@ -17,7 +17,7 @@ from .config import Settings, get_settings
 from .fmt import inr, qty
 from .signing import canonical
 from .store import billed_qty, challan_by_number, load_slip
-from .whatsapp import parse_webhook, verify_signature
+from .whatsapp import parse_failures, parse_webhook, verify_signature
 from .workflow import Bot
 
 log = logging.getLogger(__name__)
@@ -80,6 +80,8 @@ def create_app(bot: Bot | None = None, settings: Settings | None = None, run_sch
         # Answer Meta immediately; reading a voice note or rendering a PDF takes seconds.
         for msg in parse_webhook(payload):
             background.add_task(bot.handle, msg)
+        for failure in parse_failures(payload):
+            background.add_task(bot.on_delivery_failure, failure)
         return {"ok": True}
 
     @app.post("/admin/tick")

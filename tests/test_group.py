@@ -166,6 +166,7 @@ def test_morning_list_for_abbas_and_evening_summary_for_dad(make_chat):
     chat.requisition("chandra", "cement 50 bags")
     chat.slip("N1 Om Traders 420")
     clock.freeze(clock.now().replace(hour=8, minute=5) + timedelta(days=4))
+    chat.active("abbas")
     chat.bot.tick()
     todo = chat.last("abbas").body
     assert "Today's list" in todo and "D1 Welding goggles — 10 nos ⏰ 3d" in todo and "*Waiting for approval:* PS-0001" in todo
@@ -185,6 +186,7 @@ def test_site_is_asked_again_if_dispatch_not_confirmed(chat):
     chat.say("abbas", "dispatch PS-1 Anand Bus")
     n = len(chat.wa.to(PHONES["siddhu"]))
     clock.freeze(clock.now() + timedelta(hours=49))
+    chat.active("siddhu")
     chat.bot.tick()
     assert len(chat.wa.to(PHONES["siddhu"])) == n + 2  # the dispatch card again, once
     chat.bot.tick()
