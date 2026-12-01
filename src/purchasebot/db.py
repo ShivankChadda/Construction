@@ -214,7 +214,10 @@ CREATE TABLE IF NOT EXISTS outbound (
   to_phone TEXT NOT NULL,
   kind TEXT NOT NULL,
   entity TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  payload TEXT NOT NULL DEFAULT '',  -- what was sent, so it can be sent again if WhatsApp drops it
+  failed_at TEXT,                    -- WhatsApp didn't deliver it (or it was held for a closed 24h window)
+  replayed_at TEXT                   -- sent again after the person tapped the template's button
 );
 
 CREATE TABLE IF NOT EXISTS processed (
@@ -288,6 +291,7 @@ class DB:
         "req_items": [("note", "TEXT NOT NULL DEFAULT ''")],
         "slip_lines": [("action", "TEXT NOT NULL DEFAULT 'BUY'"), ("remark", "TEXT NOT NULL DEFAULT ''"),
                        ("last_rate_name", "TEXT"), ("challan_id", "INTEGER")],
+        "outbound": [("payload", "TEXT NOT NULL DEFAULT ''"), ("failed_at", "TEXT"), ("replayed_at", "TEXT")],
     }
 
     def _migrate(self) -> None:
@@ -335,12 +339,15 @@ class DB:
             except sqlite3.IntegrityError:
                 return False
 
-    def record_outbound(self, wamid: str, to_phone: str, kind: str, entity: str = "") -> None:
+    def record_outbound(self, wamid: str, to_phone: str, kind: str, entity: str = "", payload: str = "",
+                        failed: bool = False) -> None:
         if not wamid:
             return
+        now = clock.now_iso()
         self.run(
-            "INSERT OR REPLACE INTO outbound(wamid, to_phone, kind, entity, created_at) VALUES (?,?,?,?,?)",
-            (wamid, to_phone, kind, entity, clock.now_iso()),
+            "INSERT OR REPLACE INTO outbound(wamid, to_phone, kind, entity, created_at, payload, failed_at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (wamid, to_phone, kind, entity, now, payload, now if failed else None),
         )
 
     def outbound(self, wamid: str) -> sqlite3.Row | None:

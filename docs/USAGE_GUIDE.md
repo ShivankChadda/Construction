@@ -86,6 +86,12 @@ When you approve, the list and **one challan per shop** are issued with **your n
 
 When Abbas records a shop's bill, you get it **checked against your approval**: anything extra, more than approved, or a higher rate is marked ⚠️. Krishna and Himani (accounts) get the same copy.
 
+**Krishna, Himani (accounts) and other copy-holders:** approved lists and checked bills come to you automatically. You can also type:
+- `list` — the latest decided purchase lists.
+- `PS-6` (any number) — that list's PDF again; accounts also get each shop's challan.
+
+**If you get a short "Your KEC purchase order has an update" message, tap Show details.** WhatsApp only lets the bot send full messages to people who have written to it in the last 24 hours. The bot keeps what it couldn't send, and the tap delivers it.
+
 In the group you no longer need to write "Abbas do it" for every item. Approve the slip instead; that is where you see the price.
 आपकी "हाँ" के बिना किसी स्लिप पर आपका नाम नहीं आता।
 

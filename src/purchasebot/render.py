@@ -282,8 +282,10 @@ def help_text(p: Person, roster: Roster) -> str:
     if p.role == "accounts":
         return (f"🙏 Namaste {p.name}. You receive approved purchase lists and every shop bill logistics records, "
                 "checked against the signed challan.\n• *report* — this month's spend and credit by shop\n"
-                "• *pending* — lists waiting for approval")
-    return f"🙏 Namaste {p.name}. You receive copies of approved purchase lists.\n• *report* — this month's spend\n• *pending* — lists waiting for approval"
+                "• *pending* — lists waiting for approval\n• *list* — latest decided lists\n"
+                "• *PS-6* — that list's PDF and shop challans again")
+    return (f"🙏 Namaste {p.name}. You receive copies of approved purchase lists.\n• *report* — this month's spend\n"
+            "• *pending* — lists waiting for approval\n• *list* — latest decided lists\n• *PS-6* — that list's PDF again")
 
 
 def split_text(text: str, limit: int = 3800) -> list[str]:

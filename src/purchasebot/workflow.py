@@ -19,6 +19,7 @@ import threading
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 
@@ -79,6 +80,7 @@ class Bot:
         self._sync_lock = threading.Lock()
         self._zoho_lock = threading.Lock()
         self._timers: dict[str, threading.Timer] = {}
+        self._holding = ""  # phone whose messages are kept, not sent, while its 24h window is closed
         clock.set_timezone(settings.timezone)
 
     # ================================================================ entry
@@ -162,18 +164,26 @@ class Bot:
         phone = to.phone if isinstance(to, Person) else to
         wamid = ""
         for part in render.split_text(text):
-            wamid = self.wa.send_text(phone, part, reply_to=reply_to)
-            self.db.record_outbound(wamid, phone, kind, entity)
+            wamid = self._out(phone, kind, entity, {"t": "text", "body": part},
+                              lambda: self.wa.send_text(phone, part, reply_to=reply_to))
         return wamid
 
     def _buttons(self, to: Person, body: str, buttons: list[tuple[str, str]], kind: str = "info", entity: str = "") -> str:
-        wamid = self.wa.send_buttons(to.phone, body, buttons)
-        self.db.record_outbound(wamid, to.phone, kind, entity)
-        return wamid
+        return self._out(to.phone, kind, entity, {"t": "buttons", "body": body, "buttons": buttons},
+                         lambda: self.wa.send_buttons(to.phone, body, buttons))
 
     def _doc(self, to: Person, path: str, caption: str, kind: str = "info", entity: str = "") -> str:
-        wamid = self.wa.send_document(to.phone, path, caption=caption)
-        self.db.record_outbound(wamid, to.phone, kind, entity)
+        return self._out(to.phone, kind, entity, {"t": "doc", "path": path, "caption": caption},
+                         lambda: self.wa.send_document(to.phone, path, caption=caption))
+
+    def _out(self, phone: str, kind: str, entity: str, payload: dict, send) -> str:
+        """Send one message and keep what it said, so it can be sent again if WhatsApp drops it."""
+        if phone == self._holding:
+            wamid = f"held.{uuid4().hex}"
+            self.db.record_outbound(wamid, phone, kind, entity, json.dumps(payload, ensure_ascii=False), failed=True)
+            return wamid
+        wamid = send()
+        self.db.record_outbound(wamid, phone, kind, entity, json.dumps(payload, ensure_ascii=False))
         return wamid
 
     def _notify(self, to: Person, summary: str, send, entity: str = "") -> str:
@@ -184,7 +194,7 @@ class Bot:
         don't know the person's window, Meta may still refuse it seconds later, and
         on_delivery_failure then sends the template."""
         if self._window_open(to.phone) is False:
-            return self._reengage(to, summary, entity)
+            return self._hold(to, summary, send, entity)
         try:
             send()
             return "sent"
@@ -193,7 +203,16 @@ class Bot:
                 log.error("WhatsApp send to %s failed: %s", to.name, e)
                 return "failed"
             self._mark_window_closed(to.phone)
-            return self._reengage(to, summary, entity)
+            return self._hold(to, summary, send, entity)
+
+    def _hold(self, to: Person, summary: str, send, entity: str) -> str:
+        """Keep the messages for when the person taps the template's button, and send the template."""
+        self._holding = to.phone
+        try:
+            send()
+        finally:
+            self._holding = ""
+        return self._reengage(to, summary, entity)
 
     def _window_open(self, phone: str) -> bool | None:
         """Whether this person wrote to us within WhatsApp's 24h window; None when we don't know."""
@@ -224,6 +243,7 @@ class Bot:
             person = self.roster.person(f.phone)
             if ob is None or person is None:
                 return
+            self.db.run("UPDATE outbound SET failed_at = ? WHERE wamid = ?", (clock.now_iso(), f.wamid))
             entity = ob["entity"] or ""
             slip = self._slip_of(entity)
             if f.code == REENGAGEMENT_ERROR and ob["kind"] != "template":
@@ -264,7 +284,7 @@ class Bot:
     def _button(self, p: Person, msg: Incoming) -> None:
         action, *args = msg.button_id.split(":")
         if action == "SHOW_PENDING":
-            return self._show_pending(p)
+            return self._show_missed(p)
         role_actions = {
             "engineer": {"RQ_OK", "RQ_EDIT", "RQ_X", "GR_ALL", "GR_SHORT"},
             "logistics": {"RQ_OK", "RQ_EDIT", "RQ_X", "SL_SEND", "SL_EDIT", "SL_X", "SITE", "PH_BILL", "PH_REQ",
@@ -1530,6 +1550,28 @@ class Bot:
             sent += f"\n{slip.slip_no} is still waiting for your decision."
         self._text(p, sent)
 
+    def _show_missed(self, p: Person) -> None:
+        """The template's Show details button: send what WhatsApp didn't deliver in the last week."""
+        since = (clock.now() - timedelta(days=7)).isoformat(timespec="seconds")
+        rows = self.db.q("SELECT * FROM outbound WHERE to_phone = ? AND failed_at IS NOT NULL AND replayed_at IS NULL "
+                         "AND payload != '' AND created_at >= ? ORDER BY rowid", (p.phone, since))
+        self.db.run("UPDATE outbound SET replayed_at = ? WHERE to_phone = ? AND failed_at IS NOT NULL "
+                    "AND replayed_at IS NULL", (clock.now_iso(), p.phone))
+        # Approval cards are sent fresh below, so a list decided or changed since isn't shown stale.
+        rows = [r for r in rows if r["kind"] != "approval"]
+        if rows:
+            self._text(p, "📬 Messages that didn't reach you earlier:")
+        for r in rows:
+            m = json.loads(r["payload"])
+            if m["t"] == "text":
+                self._text(p, m["body"], r["kind"], r["entity"])
+            elif m["t"] == "buttons":
+                self._buttons(p, m["body"], [tuple(b) for b in m["buttons"]], r["kind"], r["entity"])
+            elif m["t"] == "doc" and m["path"] and Path(m["path"]).is_file():
+                self._doc(p, m["path"], m["caption"], r["kind"], r["entity"])
+        if p.role == "approver" or not rows:
+            self._show_pending(p)
+
     def _show_pending(self, p: Person) -> None:
         if p.role in ("approver", *READERS):
             pending = store.pending_slips(self.db)
@@ -1561,7 +1603,37 @@ class Bot:
             return self._show_pending(p)
         if t == "stock":
             return self._text(p, render.stock_text(store.stock_summary(self.db), self.roster))
+        if re.fullmatch(r"(list|lists|approved|recent)", t):
+            return self._recent_decided(p)
+        number = approval.find_slip_number(msg.text)
+        if number is not None:
+            return self._send_slip_copy(p, number)
         self._text(p, render.help_text(p, self.roster))
+
+    def _recent_decided(self, p: Person) -> None:
+        rows = self.db.q("SELECT slip_no, status, decided_at FROM slips WHERE status IN (?, ?, ?) "
+                         "ORDER BY decided_at DESC LIMIT 10", (APPROVED, PARTIAL, REJECTED))
+        if not rows:
+            return self._text(p, "No purchase list has been decided yet.")
+        lines = [f"• {r['slip_no']} — {r['status'].lower()} {clock.fmt(r['decided_at'], with_time=False)}" for r in rows]
+        self._text(p, "🧾 Latest purchase lists:\n" + "\n".join(lines) + "\n\nSend a number, e.g. *PS-6*, to get its PDF.")
+
+    def _send_slip_copy(self, p: Person, number: int) -> None:
+        slip = store.slip_by_number(self.db, number)
+        if slip is None or slip.status in (DRAFT, CANCELLED):
+            return self._text(p, f"There's no sent purchase list PS-{number:04d}.")
+        head = f"🧾 *{slip.slip_no}* — {slip.status.lower()}"
+        if slip.decided_by_name:
+            head += f" by {slip.decided_by_name} on {clock.fmt(slip.decided_at, with_time=False)}"
+        if slip.verify_code:
+            head += f"\nVerification code: *{slip.verify_code}*"
+        self._text(p, head)
+        if slip.pdf_path and Path(slip.pdf_path).is_file():
+            self._doc(p, slip.pdf_path, f"{slip.slip_no} — {slip.status.lower()}")
+        if p.role == "accounts":
+            for c in store.challans_for_slip(self.db, slip.id):
+                if c.pdf_path and Path(c.pdf_path).is_file():
+                    self._doc(p, c.pdf_path, f"{c.challan_no} · {c.vendor}")
 
     # ================================================================ dispatch & delivery
 

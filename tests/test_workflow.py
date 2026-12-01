@@ -313,6 +313,55 @@ def test_known_stale_window_goes_straight_to_template(chat):
     assert "after tapping *Show details*" in chat.last("abbas").body
 
 
+def test_accounts_gets_the_approved_list_after_tapping_show_details(make_chat):
+    # Krishna hadn't written in 24h: the approved copy was accepted by Meta, then dropped.
+    wa = FakeWhatsApp(closed_windows={PHONES["krishna"]})
+    chat = make_chat(wa=wa)
+    chat.requisition("chandra", "cement 50 bags")
+    chat.slip("N1 Om Traders 420")
+    chat.say("boss", "yes")
+    assert not wa.to(PHONES["krishna"]) and wa.failures
+    chat.deliver_failures()
+    assert [s.kind for s in wa.to(PHONES["krishna"])] == ["template"]
+    chat.press("krishna", "SHOW_PENDING")
+    got = wa.to(PHONES["krishna"])[1:]
+    assert "didn't reach you" in got[0].body
+    assert "PS-0001 APPROVED" in got[1].body and got[2].kind == "document" and Path(got[2].path).is_file()
+    assert "Nothing is waiting" not in chat.texts("krishna")
+    n = len(wa.to(PHONES["krishna"]))
+    chat.press("krishna", "SHOW_PENDING")  # nothing is sent twice
+    assert len(wa.to(PHONES["krishna"])) == n + 1 and "Nothing is waiting" in chat.last("krishna").body
+
+
+def test_known_closed_window_holds_messages_until_tap(chat):
+    chat.say("krishna", "report")
+    clock.freeze(clock.now() + timedelta(hours=30))
+    chat.requisition("chandra", "cement 50 bags")
+    chat.slip("N1 Om Traders 420")
+    chat.say("boss", "yes")
+    assert chat.last("krishna").kind == "template" and not chat.wa.failures
+    chat.press("krishna", "SHOW_PENDING")
+    assert "PS-0001 APPROVED" in chat.texts("krishna") and chat.last("krishna").kind == "document"
+
+
+def test_accounts_can_ask_for_a_list_again(chat):
+    chat.requisition("chandra", "cement 50 bags")
+    chat.slip("N1 Om Traders 420")
+    chat.say("boss", "yes")
+    chat.say("krishna", "list")
+    assert "PS-0001 — approved" in chat.last("krishna").body
+    n = len(chat.wa.to(PHONES["krishna"]))
+    chat.say("krishna", "ps 1")
+    got = chat.wa.to(PHONES["krishna"])[n:]
+    assert "*PS-0001* — approved by Rajesh Chadda" in got[0].body
+    assert [s.kind for s in got[1:]] == ["document", "document"]  # the list and the shop's challan
+    assert "PS-0001-1" in got[2].body
+    chat.say("shivank", "PS-1")
+    assert chat.last("shivank").kind == "document"  # observers get the list, not challans
+    chat.say("krishna", "PS-9")
+    assert "no sent purchase list PS-0009" in chat.last("krishna").body
+
+
 def test_undeliverable_approver_tells_abbas_to_call(chat):
     chat.requisition("chandra", "cement 50 bags")
     chat.slip("N1 Om Traders 420")
