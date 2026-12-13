@@ -6,11 +6,13 @@ import argparse
 import itertools
 import logging
 import sys
+import tempfile
 from datetime import timedelta
 from pathlib import Path
 
 from . import clock
 from .config import Settings, get_settings
+from .roster import ROLES
 from .signing import generate_seed_b64
 
 
@@ -22,6 +24,14 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--port", type=int, default=8000)
     sub.add_parser("gen-key", help="print a new SIGNING_KEY")
     sub.add_parser("check", help="check configuration")
+    per = sub.add_parser("person", help="add a person to the roster, or change their role / phone / site / monitor")
+    per.add_argument("name", help='e.g. Himani, or "Tambi Uncle"')
+    per.add_argument("--role", choices=sorted(ROLES))
+    per.add_argument("--phone", help="10-digit mobile number")
+    per.add_argument("--site", help="site code for engineers, e.g. NIC")
+    per.add_argument("--monitor", action=argparse.BooleanOptionalAction, default=None,
+                     help="oversees the whole process (morning list of anything stuck)")
+    per.add_argument("--roster", help="roster file (default ROSTER_PATH)")
     zs = sub.add_parser("zoho-sync", help="copy past purchase rates from Zoho Books now")
     zs.add_argument("--days", type=int, default=None, help="how far back to read bills (default ZOHO_SYNC_DAYS)")
     nums = sub.add_parser("wa-numbers", help="list the WhatsApp numbers the token can use, with their Phone number IDs")
@@ -54,6 +64,8 @@ def main(argv: list[str] | None = None) -> None:
         print("# Keep this secret and backed up. Slips signed with it can only be verified with it.")
     elif args.cmd == "check":
         _check(get_settings())
+    elif args.cmd == "person":
+        _person(args.roster or get_settings().roster_path, args)
     elif args.cmd == "zoho-sync":
         _zoho_sync(get_settings(), args.days)
     elif args.cmd == "wa-numbers":
@@ -85,7 +97,7 @@ def _check(settings: Settings) -> None:
         r = load_roster(resolve_roster_path(settings))
         print(f"✔ roster: {len(r.sites)} sites, {len(r.people)} people, {len(r.vendors)} vendors")
         for p in r.people:
-            print(f"    {p.role:9} {p.name:22} {p.short_phone} {p.site}")
+            print(f"    {p.role:9} {p.name:22} {p.short_phone} {p.site}{'  (monitor)' if p.monitor else ''}")
     except Exception as e:
         ok = False
         print(f"✘ roster: {e}")
@@ -100,6 +112,36 @@ def _check(settings: Settings) -> None:
     zoho = settings.zoho_refresh_token and settings.zoho_org_id
     print(f"{'✔' if zoho else '–'} Zoho Books rates: {'on (' + settings.zoho_dc + ')' if zoho else 'not set up'}")
     sys.exit(0 if ok else 1)
+
+
+def _person(path: str, args) -> None:
+    """Edit config/roster.yaml in place (same file, same owner); nothing is written unless the result loads."""
+    from .roster import load_roster, set_person
+
+    target = Path(path)
+    if not target.exists():
+        sys.exit(f"✘ {target} not found")
+    old = target.read_text(encoding="utf-8")
+    try:
+        new = set_person(old, args.name, role=args.role, phone=args.phone, site=args.site, monitor=args.monitor)
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as tmp:
+            tmp.write(new)
+        roster = load_roster(tmp.name)
+    except (ValueError, KeyError) as e:
+        sys.exit(f"✘ Not changed: {e}")
+    finally:
+        if "tmp" in locals():
+            Path(tmp.name).unlink(missing_ok=True)
+    p = next(x for x in roster.people if x.name.lower() == args.name.strip().lower())
+    try:
+        target.with_name(target.name + ".bak").write_text(old, encoding="utf-8")
+    except OSError:
+        pass
+    with open(target, "w", encoding="utf-8") as f:  # in place, so the file keeps its owner
+        f.write(new)
+    extra = f" · site {p.site}" if p.site else ""
+    print(f"✔ {p.name}: {p.role}{' (monitor)' if p.monitor else ''} · {p.short_phone}{extra}")
+    print("  Restart the bot for it to take effect.")
 
 
 def _zoho_sync(settings: Settings, days: int | None, client=None) -> None:
@@ -293,7 +335,7 @@ def simulate(db_path: str) -> None:
           "  @name ^ message      same, but as a reply to the last message they got\n"
           "  @name #2             tap button 2 on the last button message they got\n"
           "  @name !voice text    send a voice note whose transcript is 'text'\n"
-          "  @name fwd: text      forward a message from the group (e.g. @abbas fwd: Diglipur site requirements ...)\n"
+          "  @name fwd: text      forward a message from the group (e.g. @himani fwd: Diglipur site requirements ...)\n"
           "  /who  /tick  /quit")
     for p in h.roster.people:
         print(f"    {p.role:9} {p.name}")
@@ -357,61 +399,70 @@ def demo(out: Path) -> None:
     eng_d = h.roster.engineers_for("DIG")[0].name
     abbas = h.roster.by_role("logistics")[0].name
     boss = h.roster.by_role("approver")[0].name
+    office = (h.roster.by_role("office") or h.roster.by_role("logistics"))[0].name
+    accounts = (h.roster.by_role("accounts") or h.roster.by_role("logistics"))[0].name
     t0 = datetime(2026, 10, 10, 10, 0, tzinfo=clock.tz())
 
     echo("=== 10 Oct: an earlier purchase and its shop bill, so the bot has a last rate ===")
     clock.freeze(t0)
-    h.say(eng_n, "Cement OPC 53 grade 40 bags")
-    h.tap(eng_n, 1)
+    h.say(office, "Nicobar requirement\nCement OPC 53 grade 40 bags", forwarded=True)
     h.say(abbas, "N1 Om Traders")
     h.tap(abbas, 1)
     h.say(boss, "yes")
-    h.say(abbas, "Bill 4410\nCement OPC 53 grade 40 bag 395")
-    h.tap(abbas, 1)
+    h.say(accounts, "Bill 4410\nCement OPC 53 grade 40 bag 395")
+    h.tap(accounts, 1)
+    h.say(accounts, "TL-4410", quote_last=True)
 
-    echo("\n\n=== 18 Oct: three sites send requirements ===")
+    echo("\n\n=== 18 Oct: the sites post in the 'Kailash Material' group; the office forwards each one ===")
     clock.freeze(t0 + timedelta(days=8))
-    h.say(eng_n, "Cement OPC 53 grade 50 bags\nTMT 12mm 2 mt\nRiver sand 3 truck")
-    h.tap(eng_n, 1)
-    h.say(eng_k, "binding wire 25 kg\nshuttering ply 20 sheet")
-    h.tap(eng_k, 1)
-    echo("\n(Diglipur posts in the 'Kailash Material' group as usual; Abbas forwards it to the bot)")
-    h.say(abbas, "Diglipur site requirements --\n1). Cement OPC 53 grade 30 bag\n2). Gitti 20mm 4 brass\n3). Welding goggles 10 nos",
+    h.say(office, "Car Nicobar site requirement\nCement OPC 53 grade 50 bags\nTMT 12mm 2 mt\nRiver sand 3 truck",
           forwarded=True)
+    h.say(office, "Kamorta: binding wire 25 kg\nshuttering ply 20 sheet", forwarded=True)
+    h.say(office, "Diglipur site requirements --\n1). Cement OPC 53 grade 30 bag\n2). Gitti 20mm 4 brass\n"
+                  "3). Welding goggles 10 nos", forwarded=True)
+    echo("\n(The office taps Full list and prints it for Abbas, who goes through it with the owner)")
+    h.tap(office, 1)
 
     clock.freeze(t0 + timedelta(days=8, hours=2))
-    h.say(abbas, "list")
-    echo("\n(Abbas says which shop for each item - usually a voice note - with no prices)")
-    h.say(abbas, "N2 N4 Om Traders\nN3 Hira Metals\nK1 Hira Metals\nK2 Sagar Hardware\nD1 Om Traders\n"
+    echo("\n(Abbas tells the bot what was decided - usually a voice note - shops, skips, agreed prices)")
+    h.say(abbas, "N2 N4 Om Traders\nN3 Hira Metals 61000\nK1 Hira Metals\nK2 Sagar Hardware\nD1 Om Traders\n"
                  "D2 nahi mila, next week\nD3 already sent MV Swaraj Dweep")
     h.tap(abbas, 1)
 
     clock.freeze(t0 + timedelta(days=8, hours=3))
     h.say(boss, "Sagar Hardware kaun hai? pehle kabhi nahi liya", quote_last=True)
     h.say(abbas, "Om aur Hira ke paas shuttering ply nahi tha", quote_last=True)
-    h.say(boss, "5 nahi", quote_last=True)
+    h.say(boss, "6 nahi", quote_last=True)  # line 6: the shuttering ply from the new shop
     h.tap(boss, 1)
 
+    echo("\n(The office prints the approved indents - one PDF, one shop per page)")
+    h.tap(office, 1)
+
     clock.freeze(t0 + timedelta(days=8, hours=6))
-    echo("\n(Abbas buys at Om Traders against its challan and sends the bill)")
-    h.say(abbas, "Bill 5120\nCement OPC 53 grade 50 bag 420\nRiver sand 3 truck 9500\nCement OPC 53 grade 30 bag 420")
-    h.tap(abbas, 1)
+    echo("\n(Abbas buys at Om Traders against its indent and hands the bill to Krishna, who records it)")
+    h.say(accounts, "Bill 5120\nCement OPC 53 grade 50 bag 420\nRiver sand 3 truck 9500\nCement OPC 53 grade 30 bag 420")
+    h.tap(accounts, 1)
+    h.say(accounts, "TL-5120", quote_last=True)
 
     clock.freeze(t0 + timedelta(days=9))
+    echo("\n(Abbas loads the Nicobar consignment and issues its Delivery Slip)")
     h.say(abbas, "dispatch PS-0002 Nicobar MV Campbell Bay")
-    h.say(abbas, "dispatch PS-0002 Kamorta MV Swaraj Dweep")
-    echo("\n(Abbas forwards his usual dispatch post from the group)")
-    h.say(abbas, "Diglipur Sector - Cement loaded in Anand Bus AN01F3868 departed today at "
-                 "10.00 AM. Bus will be parked near BD BAR. Transportation not paid.", forwarded=True)
+    h.say(abbas, "AN01F3868")
+    h.tap(abbas, 1)
+    h.say(abbas, "dispatch PS-0002 Diglipur Anand Bus AN01F4410")
+    h.tap(abbas, 1)
     clock.freeze(t0 + timedelta(days=11))
-    h.tap(eng_n, 2)
-    h.say(eng_n, "3-2")
-    h.tap(eng_k, 1)
-    h.tap(eng_d, 1)
+    echo("\n(Each site checks the goods against the printed slip; without the AI service it taps instead of "
+         "sending the photo)")
+    h.tap(eng_n, 3)
+    h.say(eng_n, "2-1.5")
+    h.tap(eng_d, 2)
     h.say(eng_n, "used 10 bag cement")
     h.say(eng_n, "stock")
+    h.say(boss, "status")
     h.say(boss, "report")
     clock.freeze(None)
+    _ = eng_k
 
     (out / "transcript.txt").write_text("\n".join(log), encoding="utf-8")
     pdfs = sorted((out / "pdfs").rglob("*.pdf"))

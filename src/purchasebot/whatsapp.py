@@ -47,7 +47,9 @@ class Incoming:
 
 class WhatsApp(Protocol):
     def send_text(self, to: str, text: str, reply_to: str = "") -> str: ...
-    def send_buttons(self, to: str, body: str, buttons: list[tuple[str, str]], footer: str = "", reply_to: str = "") -> str: ...
+    def send_buttons(self, to: str, body: str, buttons: list[tuple[str, str]], footer: str = "", reply_to: str = "",
+                     header_path: str = "") -> str: ...
+    def send_link(self, to: str, body: str, button_text: str, url: str) -> str: ...
     def send_document(self, to: str, path: str, caption: str = "", filename: str = "") -> str: ...
     def send_template(self, to: str, name: str, lang: str, body_params: list[str], button_payload: str = "") -> str: ...
     def download_media(self, media_id: str) -> tuple[bytes, str]: ...
@@ -176,7 +178,8 @@ class CloudWhatsApp:
             payload["context"] = {"message_id": reply_to}
         return self._post(payload)
 
-    def send_buttons(self, to: str, body: str, buttons: list[tuple[str, str]], footer: str = "", reply_to: str = "") -> str:
+    def send_buttons(self, to: str, body: str, buttons: list[tuple[str, str]], footer: str = "", reply_to: str = "",
+                     header_path: str = "") -> str:
         interactive: dict = {
             "type": "button",
             "body": {"text": _trim(body, MAX_BODY)},
@@ -184,12 +187,21 @@ class CloudWhatsApp:
                 {"type": "reply", "reply": {"id": bid, "title": _trim(title, MAX_BUTTON_TITLE)}} for bid, title in buttons[:3]
             ]},
         }
+        if header_path:  # the document rides on the same message as the buttons
+            interactive["header"] = {"type": "document", "document": {"id": self.upload_media(header_path),
+                                                                      "filename": Path(header_path).name}}
         if footer:
             interactive["footer"] = {"text": _trim(footer, 60)}
         payload: dict = {"to": to, "type": "interactive", "interactive": interactive}
         if reply_to:
             payload["context"] = {"message_id": reply_to}
         return self._post(payload)
+
+    def send_link(self, to: str, body: str, button_text: str, url: str) -> str:
+        """One button that opens a web page (the records page), instead of a long link in the text."""
+        return self._post({"to": to, "type": "interactive", "interactive": {
+            "type": "cta_url", "body": {"text": _trim(body, MAX_BODY)},
+            "action": {"name": "cta_url", "parameters": {"display_text": _trim(button_text, MAX_BUTTON_TITLE), "url": url}}}})
 
     def upload_media(self, path: str) -> str:
         mime = mimetypes.guess_type(path)[0] or "application/octet-stream"
@@ -271,8 +283,12 @@ class FakeWhatsApp:
     def send_text(self, to, text, reply_to=""):
         return self._record(Sent(self._id(), to, "text", text, reply_to=reply_to))
 
-    def send_buttons(self, to, body, buttons, footer="", reply_to=""):
-        return self._record(Sent(self._id(), to, "buttons", body + (f"\n_{footer}_" if footer else ""), list(buttons[:3]), reply_to=reply_to))
+    def send_buttons(self, to, body, buttons, footer="", reply_to="", header_path=""):
+        return self._record(Sent(self._id(), to, "buttons", body + (f"\n_{footer}_" if footer else ""), list(buttons[:3]),
+                                 path=header_path, reply_to=reply_to))
+
+    def send_link(self, to, body, button_text, url):
+        return self._record(Sent(self._id(), to, "link", body, [(url, button_text)]))
 
     def send_document(self, to, path, caption="", filename=""):
         return self._record(Sent(self._id(), to, "document", caption, path=path))

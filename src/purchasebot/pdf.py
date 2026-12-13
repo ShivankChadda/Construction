@@ -1,5 +1,5 @@
-"""PDF documents: the purchase list (draft / approved / rejected), the signed challan for each shop,
-and the open requirement list.
+"""PDF documents, all A4: the purchase list (draft / approved / rejected), the signed purchase indent for each
+shop (one file, a page per shop), the delivery slip that travels with the goods, and the open requirement list.
 
 Built-in PDF fonts have no rupee glyph, so amounts print as "Rs.".
 """
@@ -19,6 +19,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import (
     Flowable,
     KeepTogether,
+    PageBreak,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -28,7 +29,7 @@ from reportlab.platypus import (
 
 from . import clock
 from .fmt import inr, qty
-from .models import APPROVED, CANCELLED, DROP, PARTIAL, PENDING_STOCK, REJECTED, SENT, Challan, Slip
+from .models import APPROVED, CANCELLED, DROP, PARTIAL, PENDING_STOCK, REJECTED, SENT, Challan, Dispatch, Slip
 from .roster import Roster
 
 INK = colors.HexColor("#1F2933")
@@ -99,6 +100,19 @@ class Stamp(Flowable):
         c.setFont("Helvetica", 5.5)
         c.drawCentredString(0, -r * 0.55, self.date_text)
         c.restoreState()
+
+
+class TickBox(Flowable):
+    """An empty square to tick by hand (the built-in fonts have no ballot-box glyph)."""
+
+    def __init__(self, size: float = 4.2 * mm):
+        super().__init__()
+        self.width = self.height = size
+
+    def draw(self):
+        self.canv.setStrokeColor(INK)
+        self.canv.setLineWidth(0.8)
+        self.canv.rect(0, 0, self.width, self.height, stroke=1, fill=0)
 
 
 def _qr(url: str, size: float = 26 * mm) -> Drawing:
@@ -198,15 +212,24 @@ def render_slip_pdf(slip: Slip, roster: Roster, out_path: str | Path, verify_url
         f"Prepared by <b>{_e(slip.prepared_by_name)}</b> (Logistics)  ·  Submitted {clock.fmt(when)}  ·  "
         f"Sites: <b>{_e(site_names)}</b>", "body"))
 
-    # ---- lines grouped by site ----
-    col_w = [8 * mm, 54 * mm, 16 * mm, 27 * mm, 31 * mm, 19 * mm, 25 * mm]
-    for site_code in slip.sites():
-        lines = slip.lines_for_site(site_code)
-        engineers = ", ".join(p.name for p in roster.engineers_for(site_code)) or "-"
-        reqs = sorted({l.req_no for l in lines if l.req_no})
-        sub = f"Engineer: {_e(engineers)}" + (f"  ·  Requisitions: {_e(', '.join(reqs))}" if reqs else "")
-        story.append(_p(f"{_e(roster.site_name(site_code).upper())}&nbsp;&nbsp;<font name='Helvetica' size=7 color='#6B7280'>{sub}</font>", "h2"))
-        rows = [[_p("<b>#</b>"), _p("<b>Item</b>"), _p("<b>Qty</b>", "cellr"), _p("<b>Shop</b>"),
+    # ---- lines grouped by shop: each shop becomes one purchase indent ----
+    col_w = [8 * mm, 52 * mm, 22 * mm, 17 * mm, 31 * mm, 22 * mm, 28 * mm]
+    # Indents are numbered at approval over the shops with an approved line, in list order.
+    indent_shops = list(dict.fromkeys(l.vendor.strip().lower() for l in slip.lines if l.status == APPROVED))
+    for n_shop, shop in enumerate(slip.shops(), start=1):
+        lines = slip.lines_for_shop(shop)
+        sites = list(dict.fromkeys(l.site_code for l in lines))
+        sub = "Sites: " + _e(", ".join(roster.site_name(x) for x in sites))
+        key = shop.strip().lower()
+        if not decided:
+            tag = "gets its own indent once approved"
+        elif key in indent_shops:
+            tag = f"Indent {slip.slip_no}-{indent_shops.index(key) + 1}"
+        else:
+            tag = "no indent - not approved"
+        story.append(_p(f"{n_shop}. {_e(shop.upper())}&nbsp;&nbsp;<font name='Helvetica' size=7 color='#6B7280'>"
+                        f"{tag}  ·  {sub}</font>", "h2"))
+        rows = [[_p("<b>#</b>"), _p("<b>Item</b>"), _p("<b>For site</b>"), _p("<b>Qty</b>", "cellr"),
                  _p("<b>Last rate</b>"), _p("<b>Est. value</b>", "cellr"), _p("<b>Status</b>")]]
         styles = []
         subtotal = 0.0
@@ -237,8 +260,8 @@ def render_slip_pdf(slip: Slip, roster: Roster, out_path: str | Path, verify_url
             rows.append([
                 _p(str(l.line_no)),
                 _p(strike(_e(l.name)) + sub + flags),
+                _p(_e(roster.site_name(l.site_code))),
                 _p(strike(f"{qty(l.qty)} {_e(l.unit)}"), "cellr"),
-                _p(strike(_e(l.vendor))),
                 _p(last),
                 _p(strike(rs(l.est_amount)) if l.est_amount else "-", "cellr"),
                 _p(status_text),
@@ -249,7 +272,7 @@ def render_slip_pdf(slip: Slip, roster: Roster, out_path: str | Path, verify_url
                 styles.append(("TEXTCOLOR", (0, i), (-1, i), MUTED))
             if i % 2 == 0:
                 styles.append(("BACKGROUND", (0, i), (-1, i), ZEBRA))
-        rows.append(["", _p("<b>Site est." + (" (excl. not approved)" if decided else "") + "</b>"), "", "", "",
+        rows.append(["", _p("<b>Shop est." + (" (excl. not approved)" if decided else "") + "</b>"), "", "", "",
                      _p(f"<b>{rs(subtotal)}</b>", "cellr"), ""])
         t = Table(rows, colWidths=col_w, repeatRows=1)
         t.setStyle(TableStyle([
@@ -284,12 +307,13 @@ def render_slip_pdf(slip: Slip, roster: Roster, out_path: str | Path, verify_url
         ]))
         story.append(nt)
 
-    # ---- shop summary and estimate ----
+    # ---- site summary and estimate ----
     if slip.lines:
-        story.append(_p("BY SHOP", "h2"))
-        vt = slip.vendor_totals(approved_only=decided)
-        vrows = [[_p("<b>Shop</b>"), _p("<b>Items</b>", "cellr"), _p("<b>Est. value</b>", "cellr")]]
-        vrows += [[_p(_e(v)), _p(str(n), "cellr"), _p(rs(a) if a else "-", "cellr")] for v, n, a in vt]
+        story.append(_p("BY SITE", "h2"))
+        vt = slip.site_totals(approved_only=decided)
+        vrows = [[_p("<b>Site</b>"), _p("<b>Items</b>", "cellr"), _p("<b>Est. value</b>", "cellr")]]
+        vrows += [[_p(_e(roster.site_name(v))), _p(str(n), "cellr"), _p(rs(a) if a else "-", "cellr")]
+                  for v, n, a in vt]
         if not vt:
             vrows.append([_p("No lines approved"), "", ""])
         missing = slip.unpriced
@@ -310,7 +334,7 @@ def render_slip_pdf(slip: Slip, roster: Roster, out_path: str | Path, verify_url
         ]))
         story.append(vtable)
         story.append(_p("Estimates use the last rate paid for each item. Actual prices come from the shop bills, "
-                        "which are checked against the signed challans.", "small"))
+                        "which are checked against the signed purchase indents.", "small"))
     story.append(Spacer(1, 6))
 
     # ---- checks ----
@@ -345,7 +369,8 @@ def _approval_block(slip: Slip, roster: Roster, verify_url: str) -> list:
             Spacer(1, 4),
             _p(f"Verification code: <b>{_e(slip.verify_code)}</b>", "body"),
             _p("Scan the QR code to check this list against the original record. "
-               "Any change to items, quantities or shops makes the check fail. Each shop gets its own signed challan.",
+               "Any change to items, quantities or shops makes the check fail. Each shop gets its own signed "
+               "purchase indent.",
                "small"),
         ]
         right_cells = [Stamp(initials, clock.fmt(slip.decided_at, with_time=False), size=26 * mm)]
@@ -382,29 +407,24 @@ def _approval_block(slip: Slip, roster: Roster, verify_url: str) -> list:
     return [t]
 
 
-def render_challan_pdf(ch: Challan, roster: Roster, out_path: str | Path, verify_url: str = "",
-                       buyer: str = "") -> Path:
-    """The signed purchase order a shop supplies against. No prices: the shop bills at its rate, and the
-    bill is checked against this challan."""
-    out = Path(out_path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    footer = f"Generated by the purchase approval bot  ·  Verification code {ch.verify_code}"
-    doc = SimpleDocTemplate(str(out), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=14 * mm,
-                            bottomMargin=16 * mm, title=f"Purchase Challan {ch.challan_no}", author=roster.company.name)
+def _indent_story(ch: Challan, roster: Roster, verify_url: str = "", buyer: str = "") -> list:
+    """One purchase indent: what one shop supplies against. No prices: the shop bills at its rate, and the
+    bill is checked against this indent."""
     right = [f"<b>{ch.challan_no}</b>", f"Date: {clock.fmt(ch.decided_at or ch.created_at, with_time=False)}"]
     if ch.valid_until:
         right.append(f"Valid until: <b>{clock.fmt(ch.valid_until, with_time=False)}</b>")
-    story: list = [_header(roster, "PURCHASE CHALLAN", right), Spacer(1, 6),
-                   _banner("APPROVED PURCHASE ORDER - SUPPLY ON CREDIT", GREEN), Spacer(1, 8)]
+    banner = (_banner("CANCELLED - DO NOT SUPPLY", GREY) if ch.status == CANCELLED
+              else _banner("APPROVED PURCHASE INDENT - SUPPLY ON CREDIT", GREEN))
+    story: list = [_header(roster, "PURCHASE INDENT", right), Spacer(1, 6), banner, Spacer(1, 8)]
     co = roster.company
     story.append(_p("TO", "label"))
     story.append(_p(f"<b>{_e(ch.vendor)}</b>", "h1"))
     story.append(Spacer(1, 4))
-    who = f"our representative <b>{_e(buyer)}</b> (Logistics)" if buyer else "our representative"
-    story.append(_p(f"Please supply the items below to {who} on credit, against this challan. "
+    who = f"our representative <b>{_e(buyer)}</b>" if buyer else "our representative"
+    story.append(_p(f"Please supply the items below to {who} on credit, against this indent. "
                     f"Bill to <b>{_e(co.name)}</b>" + (f", {_e(co.address)}" if co.address else "") +
                     (f", GSTIN {_e(co.gstin)}" if co.gstin else "") +
-                    f". Please write <b>{ch.challan_no}</b> on your bill.", "body"))
+                    f". Please write <b>{ch.challan_no}</b> on your bill or challan.", "body"))
     story.append(Spacer(1, 6))
     rows = [[_p("<b>#</b>"), _p("<b>Item</b>"), _p("<b>Qty</b>", "cellr"), _p("<b>Unit</b>"), _p("<b>For site</b>")]]
     for i, l in enumerate(ch.lines, start=1):
@@ -422,8 +442,8 @@ def render_challan_pdf(ch: Challan, roster: Roster, out_path: str | Path, verify
     ]))
     story.append(t)
     story.append(Spacer(1, 6))
-    story.append(_p("<b>Supply only these items and quantities.</b> Anything not on this challan needs a new approval "
-                    "and will not be paid against it. Scan the QR code to check that the challan is genuine and has not "
+    story.append(_p("<b>Supply only these items and quantities.</b> Anything not on this indent needs a new approval "
+                    "and will not be paid against it. Scan the QR code to check that the indent is genuine and has not "
                     "already been billed.", "body"))
     story.append(Spacer(1, 8))
     approver = next((p for p in roster.people if p.phone == ch.decided_by_phone), None)
@@ -450,20 +470,150 @@ def render_challan_pdf(ch: Challan, roster: Roster, out_path: str | Path, verify
         ("LEFTPADDING", (0, 0), (0, 0), 10),
     ]))
     story.append(KeepTogether([box]))
+    story.append(Spacer(1, 10))
+    story.append(_signature_row(["Received by shop (sign and stamp)", "Collected by", "Bill / challan no."]))
+    return story
+
+
+def _signature_row(labels: list[str]) -> Table:
+    w = 180 * mm / len(labels)
+    t = Table([[_p("", "body") for _ in labels], [_p(_e(x), "label") for x in labels]], colWidths=[w] * len(labels),
+              rowHeights=[14 * mm, None])
+    t.setStyle(TableStyle([
+        ("LINEBELOW", (0, 0), (-1, 0), 0.6, INK),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+    ]))
+    return t
+
+
+def _doc(out: Path, title: str, roster: Roster) -> SimpleDocTemplate:
+    return SimpleDocTemplate(str(out), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=14 * mm,
+                             bottomMargin=16 * mm, title=title, author=roster.company.name)
+
+
+def render_challan_pdf(ch: Challan, roster: Roster, out_path: str | Path, verify_url: str = "",
+                       buyer: str = "") -> Path:
+    """One shop's purchase indent as its own file."""
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    footer = f"Generated by the purchase approval bot  ·  Verification code {ch.verify_code}"
     watermark = "CANCELLED" if ch.status == CANCELLED else None
-    doc.build(story, onFirstPage=_page_decorator(ch.challan_no, footer, watermark),
-              onLaterPages=_page_decorator(ch.challan_no, footer, watermark))
+    _doc(out, f"Purchase Indent {ch.challan_no}", roster).build(
+        _indent_story(ch, roster, verify_url, buyer),
+        onFirstPage=_page_decorator(ch.challan_no, footer, watermark),
+        onLaterPages=_page_decorator(ch.challan_no, footer, watermark))
     return out
 
 
-def render_requirements_pdf(items: list[dict], roster: Roster, out_path: str | Path) -> Path:
-    """Open site requirements grouped by site — what logistics takes to the market."""
+def render_indents_pdf(challans: list[Challan], roster: Roster, out_path: str | Path, verify_url=None,
+                       buyer: str = "", slip_no: str = "") -> Path:
+    """Every shop's indent from one purchase list in a single file, one shop per page, so the office prints
+    once instead of opening ten attachments."""
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
+    story: list = []
+    for n, ch in enumerate(challans):
+        if n:
+            story.append(PageBreak())
+        story += _indent_story(ch, roster, verify_url(ch) if verify_url else "", buyer)
+    if not story:
+        story.append(_p("No purchase indents.", "body"))
+    footer = f"Purchase indents for {slip_no}  ·  one page per shop  ·  Generated by the purchase approval bot"
+    _doc(out, f"Purchase Indents {slip_no}", roster).build(
+        story, onFirstPage=_page_decorator(slip_no or "Indents", footer, None),
+        onLaterPages=_page_decorator(slip_no or "Indents", footer, None))
+    return out
+
+
+def render_delivery_slip_pdf(d: Dispatch, roster: Roster, out_path: str | Path, verify_url: str = "") -> Path:
+    """The delivery slip that travels with the goods. The site engineer ticks each item, writes what actually
+    came, signs, and sends a photo back. Every line names the indent and shop bill it was bought on."""
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    site = roster.site_name(d.site_code)
+    engineers = ", ".join(p.name for p in roster.engineers_for(d.site_code)) or "-"
+    sender = roster.person(d.created_by)
+    right = [f"<b>{_e(d.dispatch_no)}</b>", f"Date: {clock.fmt(d.issued_at or d.created_at, with_time=False)}"]
+    story: list = [_header(roster, "DELIVERY SLIP", right), Spacer(1, 6)]
+    facts = [
+        [_p("TO SITE", "label"), _p("VEHICLE NO.", "label"), _p("CARRIER / VESSEL", "label"), _p("SENT BY", "label")],
+        [_p(f"<b>{_e(site)}</b><br/><font size=7 color='#6B7280'>{_e(engineers)}</font>", "body"),
+         _p(f"<b>{_e(d.vehicle_no) or '________________'}</b>", "body"),
+         _p(_e(d.carrier) or "-", "body"),
+         _p(_e(sender.name if sender else d.created_by) + f"<br/><font size=7 color='#6B7280'>"
+            f"{clock.fmt(d.issued_at or d.created_at)}</font>", "body")],
+    ]
+    ft = Table(facts, colWidths=[55 * mm, 40 * mm, 45 * mm, 40 * mm])
+    ft.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.8, INK), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                            ("LINEBELOW", (0, 0), (-1, 0), 0.3, RULE), ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                            ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
+    story += [ft, Spacer(1, 4)]
+    if d.note:
+        story.append(_p(f"Note: {_e(d.note)}", "body"))
+    story.append(Spacer(1, 4))
+    rows = [[_p("<b>OK</b>"), _p("<b>#</b>"), _p("<b>Item</b>"), _p("<b>Sent</b>", "cellr"),
+             _p("<b>Indent / shop / bill</b>"), _p("<b>Qty received</b>"), _p("<b>Remarks (short / damaged)</b>")]]
+    for i in d.items:
+        trace = " · ".join(x for x in (i.indent_no or "", i.vendor or "", ", ".join(i.bill_refs)) if x) or \
+            ("site stock" if i.stock_item else "-")
+        flags = "".join(f"<br/><font size=6.5 color='#B45309'>[!] {_e(f.text)}</font>" for f in i.flags)
+        rows.append([TickBox(), _p(str(i.line_no)), _p(_e(i.name) + flags),
+                     _p(f"<b>{qty(i.qty)}</b> {_e(i.unit)}" if i.qty else "?", "cellr"),
+                     _p(f"<font size=7>{_e(trace)}</font>"), _p(""), _p("")])
+    t = Table(rows, colWidths=[9 * mm, 7 * mm, 56 * mm, 19 * mm, 37 * mm, 20 * mm, 32 * mm], repeatRows=1)
+    t.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.4, RULE),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    story += [t, Spacer(1, 6)]
+    flagged = len(d.flagged)
+    if flagged:
+        story.append(_p(f"<font color='#B45309'><b>[!] {flagged} item{'s' if flagged != 1 else ''}</b> could not be "
+                        "traced to an approved indent and a recorded shop bill when this slip was issued.</font>",
+                        "body"))
+    else:
+        story.append(_p("Every item on this slip traces to an approved purchase indent and a recorded shop bill.",
+                        "body"))
+    story.append(_p("<b>At site:</b> check each item, tick the box, write the quantity actually received and anything "
+                    "short or damaged, then sign below and send a photo of this page to the purchase bot on WhatsApp.",
+                    "body"))
+    story.append(Spacer(1, 12))
+    sig = [_signature_row(["Loaded by (logistics)", "Driver / vehicle in-charge", "Received by (site engineer)",
+                           "Date and time received"])]
+    if verify_url and d.verify_code:
+        qr_t = Table([[_p(f"Verification code: <b>{_e(d.verify_code)}</b><br/>Scan to check this slip against the "
+                          "original record.", "small"), _qr(verify_url, size=22 * mm)]],
+                     colWidths=[150 * mm, 30 * mm])
+        qr_t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+        sig += [Spacer(1, 6), qr_t]
+    story.append(KeepTogether(sig))
+    footer = "Delivery slip  ·  Generated by the purchase approval bot" + \
+        (f"  ·  Verification code {d.verify_code}" if d.verify_code else "")
+    _doc(out, f"Delivery Slip {d.dispatch_no}", roster).build(
+        story, onFirstPage=_page_decorator(d.dispatch_no or "Draft", footer, None),
+        onLaterPages=_page_decorator(d.dispatch_no or "Draft", footer, None))
+    return out
+
+
+def render_requirements_pdf(items: list[dict], roster: Roster, out_path: str | Path, site_code: str | None = None) -> Path:
+    """The consolidated list of open site requirements, grouped by site, printed for logistics and the owner to
+    decide on. The blank Shop and Rate columns are for writing the decision on the paper; the decision itself is
+    then sent to the bot by Abbas."""
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if site_code:
+        items = [it for it in items if it["site_code"] == site_code]
+    scope = roster.site_name(site_code) if site_code else "All sites"
     doc = SimpleDocTemplate(str(out), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm,
                             topMargin=14 * mm, bottomMargin=16 * mm, title="Material Requirement List")
     story: list = [
-        _header(roster, "MATERIAL REQUIREMENT LIST", [f"Open items as of {clock.fmt(clock.now_iso())}"]),
+        _header(roster, "MATERIAL REQUIREMENT LIST", [f"<b>{_e(scope)}</b> · {len(items)} open items",
+                                                       f"As of {clock.fmt(clock.now_iso())}"]),
         Spacer(1, 6),
     ]
     by_site: dict[str, list[dict]] = {}
@@ -475,23 +625,36 @@ def render_requirements_pdf(items: list[dict], roster: Roster, out_path: str | P
         rows_in = by_site.get(site.code)
         if not rows_in:
             continue
-        story.append(_p(f"{_e(site.name.upper())}  ({len(rows_in)} items)", "h2"))
-        rows = [[_p("<b>Ref</b>"), _p("<b>Item</b>"), _p("<b>Qty</b>", "cellr"), _p("<b>Requisition</b>"), _p("<b>Asked on</b>")]]
+        engineers = ", ".join(p.name for p in roster.engineers_for(site.code))
+        story.append(_p(f"{_e(site.name.upper())}  ({len(rows_in)} items)" +
+                        (f"&nbsp;&nbsp;<font name='Helvetica' size=7 color='#6B7280'>{_e(engineers)}</font>"
+                         if engineers else ""), "h2"))
+        rows = [[_p("<b>Ref</b>"), _p("<b>Item</b>"), _p("<b>Qty</b>", "cellr"), _p("<b>Req. / asked</b>"),
+                 _p("<b>Buy from (shop)</b>"), _p("<b>Rate</b>"), _p("<b>Skip</b>")]]
         for it in rows_in:
             name = _e(it["name"]) + (f"<br/><font size=6.5 color='#6B7280'>{_e(it['spec'])}</font>" if it.get("spec") else "")
             if it.get("urgent"):
                 name += " <font color='#B91C1C'><b>URGENT</b></font>"
+            if it.get("note"):
+                name += f"<br/><font size=6.5 color='#B45309'>{_e(it['note'])}</font>"
             rows.append([_p(f"<b>{_e(it['ref'])}</b>"), _p(name), _p(f"{qty(it['qty'])} {_e(it['unit'])}", "cellr"),
-                         _p(_e(it["req_no"])), _p(clock.fmt(it["submitted_at"], with_time=False))])
-        t = Table(rows, colWidths=[16 * mm, 84 * mm, 26 * mm, 28 * mm, 26 * mm], repeatRows=1)
+                         _p(f"{_e(it['req_no'])}<br/><font size=6.5 color='#6B7280'>"
+                            f"{clock.fmt(it['submitted_at'], with_time=False)}</font>"),
+                         "", "", TickBox(3.6 * mm)])
+        t = Table(rows, colWidths=[12 * mm, 57 * mm, 20 * mm, 27 * mm, 36 * mm, 16 * mm, 12 * mm], repeatRows=1)
         t.setStyle(TableStyle([
             ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ZEBRA]),
+            ("LINEBELOW", (4, 1), (5, -1), 0.3, RULE),
             ("TOPPADDING", (0, 0), (-1, -1), 3),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ]))
         story.append(t)
+    story.append(Spacer(1, 6))
+    story.append(_p("Write the shop and agreed rate against each item, tick <b>Skip</b> for items not to buy, then "
+                    "send the decision to the purchase bot (voice or text), e.g. \"N1 N2 Om Traders 380, N3 skip\".",
+                    "small"))
     doc.build(story, onFirstPage=_page_decorator("Requirement list", "Generated by the purchase approval bot", None),
               onLaterPages=_page_decorator("Requirement list", "Generated by the purchase approval bot", None))
     return out

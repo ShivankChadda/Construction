@@ -23,11 +23,11 @@ def test_happy_path_requisition_to_signed_slip(chat):
 
     chat.slip("N1 Om Traders 420\nN2 Hira Metals 62000")
     boss = chat.wa.to(PHONES["boss"])
-    assert [s.kind for s in boss] == ["document", "text", "buttons"]
-    assert Path(boss[0].path).exists()
+    assert [s.kind for s in boss] == ["text", "buttons"]  # the list, then the buttons with the PDF as their header
+    assert Path(boss[1].path).exists()
     assert slip_row(chat).status == "PENDING"
 
-    chat.say("boss", "haan", quote=boss[2])
+    chat.say("boss", "haan", quote=boss[1])
     slip = slip_row(chat)
     assert slip.status == "APPROVED"
     assert slip.decided_by_name == "Rajesh Chadda" and slip.decision_text == "haan"
@@ -35,11 +35,14 @@ def test_happy_path_requisition_to_signed_slip(chat):
     assert slip.verify_code and chat.bot.signer.verify(canonical(chat.bot.signed_payload(slip)), slip.signature)
     assert Path(slip.pdf_path).name == "PS-0001_APPROVED.pdf"
 
-    abbas_docs = [s for s in chat.wa.to(PHONES["abbas"]) if s.kind == "document"]
-    assert slip.pdf_path in [d.path for d in abbas_docs]
     challans = store.challans_for_slip(chat.db, slip.id)
-    assert challans and [d.path for d in abbas_docs[-len(challans):]] == [c.pdf_path for c in challans]
-    assert any(s.kind == "document" for s in chat.wa.to(PHONES["shivank"]))
+    assert len(challans) == 2
+    # Documents come on request: one button each, not a PDF per shop.
+    note = chat.last("shivank", "buttons")
+    assert "PS-0001 APPROVED* by Rajesh Chadda" in note.body and "2 purchase indents" in note.body
+    assert [t for _, t in note.buttons] == ["📄 Signed list", "🖨 Indents (2)", "🔗 Records"]
+    chat.tap("shivank", "📄 Signed list")
+    assert chat.last("shivank").kind == "document" and chat.last("shivank").path == slip.pdf_path
     assert "approved for purchase" in chat.texts("chandra")
     statuses = {r["status"] for r in chat.db.q("SELECT status FROM req_items")}
     assert statuses == {"ORDERED"}
@@ -232,6 +235,7 @@ def test_dispatch_short_delivery_and_stock(chat):
     chat.slip("N1 Om Traders 420\nN2 Om Traders 9500")
     chat.say("boss", "yes")
     chat.say("abbas", "dispatch PS-1 Nicobar MV Campbell Bay")
+    chat.tap("abbas", "✅ Issue slip")
     assert "MV Campbell Bay" in chat.texts("chandra")
     chat.tap("chandra", "⚠️")
     chat.say("chandra", "2-2")
@@ -252,9 +256,11 @@ def test_all_received_button(chat):
     chat.slip("D1 Om Traders 6500")
     chat.say("boss", "yes")
     chat.say("abbas", "dispatch PS-1 truck")
+    chat.tap("abbas", "✅ Issue slip")
     chat.tap("siddhu", "✅ All received")
     assert store.stock_summary(chat.db, "DIG")[0]["qty"] == 4
-    assert "Diglipur confirmed delivery" in chat.texts("abbas")
+    assert "Delivery received* (signed slip awaited): DS-0001 at Diglipur" in chat.texts("abbas")
+    assert "photo of the *signed delivery slip*" in chat.last("siddhu").body
     chat.tap("siddhu", "✅ All received")
     assert "already recorded by Siddhu" in chat.last("siddhu").body
 

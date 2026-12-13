@@ -19,6 +19,11 @@ def n_items(n: int) -> str:
     return _n(n, "item")
 
 
+def n_word(n: int, word: str) -> str:
+    """'1 indent', '3 indents'."""
+    return _n(n, word)
+
+
 def note_line(n: SlipLine) -> str:
     """'⏳ N2 PPR metal bend — not available: dispatch pending (stays pending)'."""
     ref = f"{n.ref} " if n.ref else ""
@@ -76,7 +81,7 @@ def req_card(req: Requisition, roster: Roster, heard: str = "", unclear: list[st
     return "\n".join(lines)
 
 
-def _line_text(l: SlipLine, roster: Roster, show_status: bool = False) -> list[str]:
+def _line_text(l: SlipLine, roster: Roster, show_status: bool = False, by_shop: bool = False) -> list[str]:
     status = ""
     if show_status and l.status == "REJECTED":
         status = " ❌"
@@ -85,7 +90,7 @@ def _line_text(l: SlipLine, roster: Roster, show_status: bool = False) -> list[s
     name = f"~{l.name}~" if show_status and l.status == "REJECTED" else l.name
     ref = f" ({l.ref})" if l.ref else ""
     out = [f"*{l.line_no}.* {name}{ref} — {qty(l.qty)} {l.unit}{status}"]
-    meta = [f"🏪 {l.vendor}"]
+    meta = [f"📍 {roster.site_name(l.site_code)}" if by_shop else f"🏪 {l.vendor}"]
     if l.rate > 0:
         meta.append(f"quoted {inr(l.rate)} = {inr(l.amount)}")
     if "PRICE_UP" not in l.flag_codes():
@@ -111,22 +116,30 @@ def _estimate(slip: Slip, approved_only: bool = False) -> str:
 
 
 def slip_text(slip: Slip, roster: Roster, title: str, show_status: bool = False) -> str:
+    """The purchase list grouped by shop, because each shop becomes one purchase indent. Every line still says
+    which site it is for; items not being bought are listed by site at the end."""
     sites = list(dict.fromkeys(slip.sites() + [n.site_code for n in slip.notes]))
+    shops = slip.shops()
     head = f"🧾 *{slip.slip_no}* — {title}"
-    sub = f"_{n_items(len(slip.lines))} to buy · {_n(len(sites), 'site')} · by {slip.prepared_by_name}_"
+    sub = (f"_{n_items(len(slip.lines))} to buy · {_n(len(shops), 'shop')} = {_n(len(shops), 'indent')} · "
+           f"{_n(len(sites), 'site')} · by {slip.prepared_by_name}_")
     lines = [head, sub]
-    for site in sites:
-        lines += ["", f"📍 *{roster.site_name(site).upper()}*"]
-        for l in slip.lines_for_site(site):
-            lines += _line_text(l, roster, show_status)
-        for n in slip.notes:
-            if n.site_code == site:
-                lines.append(note_line(n))
+    for i, shop in enumerate(shops, start=1):
+        lines += ["", f"🏪 *{i}. {shop.upper()}*"]
+        for l in slip.lines_for_shop(shop):
+            lines += _line_text(l, roster, show_status, by_shop=True)
+    if slip.notes:
+        lines += ["", "*Not buying now*"]
+        for site in sites:
+            notes = [n for n in slip.notes if n.site_code == site]
+            if notes:
+                lines.append(f"📍 {roster.site_name(site)}")
+                lines += [note_line(n) for n in notes]
     if slip.lines:
         approved_only = show_status and slip.status in ("APPROVED", "PARTIAL")
-        vt = slip.vendor_totals(approved_only=approved_only)
-        if vt:
-            lines += ["", "*Shops:* " + " · ".join(f"{v} ({n})" for v, n, _ in vt)]
+        st = slip.site_totals(approved_only=approved_only)
+        if len(st) > 1:
+            lines += ["", "*By site:* " + " · ".join(f"{roster.site_name(s)} ({n})" for s, n, _ in st)]
         lines.append(_estimate(slip, approved_only))
     if slip.notes:
         lines.append(f"_Not buying now: {notes_summary(slip.notes)}_")
@@ -146,16 +159,18 @@ def slip_short(slip: Slip) -> str:
 
 
 def bill_text(bill, challan, warnings: list[str], roster: Roster, recorded_by: str = "") -> str:
-    """A shop bill checked against its challan: what Abbas confirms, and what the office receives."""
+    """A shop bill (or the shop's own challan) checked against the purchase indent it was bought on."""
     head = f"🧾 *Bill {bill.bill_ref}* — {bill.vendor or 'shop'}"
     meta = [x for x in (f"bill no {bill.vendor_bill_no}" if bill.vendor_bill_no else "",
                         clock.fmt(bill.bill_date, with_time=False) if bill.bill_date else "") if x]
     lines = [head + (f" ({', '.join(meta)})" if meta else "")]
     if challan:
-        lines.append(f"Against challan *{challan.challan_no}* ({challan.vendor}, approved by "
+        lines.append(f"Against indent *{challan.challan_no}* ({challan.vendor}, approved by "
                      f"{challan.decided_by_name or '-'} on {clock.fmt(challan.decided_at, with_time=False)})")
     if recorded_by:
         lines.append(f"_Recorded by {recorded_by}_")
+    if getattr(bill, "tally_ref", ""):
+        lines.append(f"_Tally voucher {bill.tally_ref}_")
     lines.append("")
     for l in bill.lines:
         ok = " ✅" if l.slip_line_id and not l.flags else ""
@@ -174,7 +189,7 @@ def bill_text(bill, challan, warnings: list[str], roster: Roster, recorded_by: s
     n_flags = sum(len(l.flags) for l in bill.lines) + len(warnings)
     lines += [""] + [f"⚠️ {w}" for w in warnings]
     if not n_flags:
-        lines.append("✔ Matches the approved challan.")
+        lines.append("✔ Matches the approved indent.")
     return "\n".join(lines).rstrip()
 
 
@@ -183,15 +198,19 @@ def approval_prompt(slip: Slip) -> str:
         f"{slip_short(slip)}\n\n"
         "Reply *yes* / *haan* to approve all, *no* to reject.\n"
         "To drop a line: *3 nahi*. To approve some: *only 1 2*.\n"
-        "Once approved, each shop gets its own signed challan; the bill is checked against it.\n"
+        f"Once approved, each shop gets its own signed purchase indent ({_n(len(slip.shops()), 'indent')}); "
+        "the shop's bill is checked against it.\n"
         "Anything else you type goes to logistics as a question."
     )
 
 
-def open_list(items: list[dict], roster: Roster) -> str:
+def open_list(items: list[dict], roster: Roster, site_code: str | None = None) -> str:
+    if site_code:
+        items = [it for it in items if it["site_code"] == site_code]
+    where = f" – {roster.site_name(site_code)}" if site_code else " – all sites"
     if not items:
-        return "✅ No open requirements. Everything requested has been put on a slip."
-    lines = [f"📋 *Open requirements* ({len(items)} items)"]
+        return f"✅ No open requirements{where}. Everything requested has been put on a purchase list."
+    lines = [f"📋 *Open requirements{where}* ({len(items)} items)"]
     by_site: dict[str, list[dict]] = {}
     for it in items:
         by_site.setdefault(it["site_code"], []).append(it)
@@ -214,16 +233,49 @@ def open_list(items: list[dict], roster: Roster) -> str:
     return "\n".join(lines)
 
 
+def _dispatch_meta(d) -> str:
+    meta = [x for x in (f"🚛 {d.vehicle_no}" if d.vehicle_no else "", f"via {d.carrier}" if d.carrier else "", d.note)
+            if x]
+    return "_" + " · ".join(meta) + "_" if meta else ""
+
+
 def dispatch_text(d, roster: Roster) -> str:
-    out = [f"🚚 *{d.dispatch_no} → {roster.site_name(d.site_code)}*"]
-    meta = [x for x in (f"via {d.carrier}" if d.carrier else "", d.note) if x]
+    """What the site engineer gets: the delivery slip in brief."""
+    out = [f"🚚 *Delivery slip {d.dispatch_no} → {roster.site_name(d.site_code)}*"]
+    meta = _dispatch_meta(d)
     if meta:
-        out.append("_" + " · ".join(meta) + "_")
+        out.append(meta)
     out.append("")
     for i in d.items:
         q = f"{qty(i.qty)} {i.unit}" if i.qty else "qty ?"
-        out.append(f"{i.line_no}. {i.name} — {q}" + (f" ({i.slip_no})" if i.slip_no else ""))
-    out += ["", "When it reaches site, tap *All received*, or *Short/damaged* to tell what actually came."]
+        out.append(f"{i.line_no}. {i.name} — {q}" + (f" ({i.indent_no})" if i.indent_no else ""))
+    out += ["", "When it reaches site: check each item against the printed slip, tick it, sign, and send me a "
+                "📷 photo of the signed slip. Note anything short or damaged on the slip."]
+    return "\n".join(out)
+
+
+def dispatch_draft(d, roster: Roster) -> str:
+    """What logistics checks before issuing: each item traced to its indent and shop bill."""
+    out = [f"🚚 *Draft delivery slip → {roster.site_name(d.site_code)}* (not issued yet)"]
+    meta = _dispatch_meta(d)
+    if meta:
+        out.append(meta)
+    out.append("")
+    for i in d.items:
+        q = f"{qty(i.qty)} {i.unit}" if i.qty else "*qty ?*"
+        out.append(f"{i.line_no}. {i.name} — {q}")
+        trace = [x for x in (f"indent {i.indent_no}" if i.indent_no else "", i.vendor or "",
+                             "bill " + ", ".join(i.bill_refs) if i.bill_refs else "") if x]
+        if trace:
+            out.append("    " + " · ".join(trace))
+        elif not i.stock_item:
+            out.append("    _from site stock / not on an indent_")
+        out += [f"    ⚠️ {f.text}" for f in i.flags]
+    flagged = sum(1 for i in d.items if i.flags)
+    out.append("")
+    out.append(f"⚠️ {_n(flagged, 'item')} can't be traced to an approved indent and a recorded bill. Issue only if "
+               "you're sure; the alerts print on the slip." if flagged else "✔ Every item traces to an approved indent "
+               "and a recorded bill.")
     return "\n".join(out)
 
 
@@ -246,44 +298,67 @@ def help_text(p: Person, roster: Roster) -> str:
     if p.role == "engineer":
         return (
             f"🙏 Namaste {p.name}. Site: *{roster.site_name(p.site)}*\n\n"
-            "• Send your material list — type it, send a 🎙 *voice note*, or a 📷 *photo* of the list.\n"
-            "  _Saaman ki list bhejiye — likh kar, bol kar ya photo khinch kar._\n"
-            "• I'll show it back; tap ✅ *Confirm* to send it to logistics.\n"
-            "• When material arrives, tap *All received* on the dispatch message.\n"
+            "• Keep posting your material list in the group as now — the office forwards it to me. You can also "
+            "send it here: type it, send a 🎙 *voice note*, or a 📷 *photo* of the list.\n"
+            "  _Saaman ki list group mein bhejiye — office mujhe aage bhej dega._\n"
+            "• Material comes with a printed *Delivery Slip*. Check each item, ✔ tick it, sign, and send me a "
+            "📷 *photo of the signed slip*. Write anything short or damaged on it.\n"
+            "• No printout? Tap *All received* or *Short/damaged* on the delivery message.\n"
             "• *stock* — site stock   • *used 10 bag cement* — record usage\n"
             "• *status* — your open requirements   • *received* — deliveries due"
         )
     if p.role == "logistics":
         return (
             f"🙏 Namaste {p.name}.\n\n"
-            "• *Forward* site requirements from the group to me (text, photo or voice) — I log them by site\n"
-            "• *Forward* your dispatch post (photo + caption) — the site confirms what arrives\n"
-            "• *list* — open requirements from all sites (with PDF)\n"
-            "• Say which shop for each item, by voice or text: _N17 N18 Om Traders_, _N19 nahi mila_,\n"
-            "  _N20 already sent_, _N21 not needed_. Prices are optional.\n"
-            "• Then tap 📤 *Send for approval*. After approval you get one signed challan per shop\n"
-            "• After buying, send a 📷 *photo of the shop's bill* — I check it against the challan\n"
-            "• *edit PS-42* — pull back a slip to change it\n"
-            "• *dispatch PS-42 Nicobar MV Campbell Bay* — send a slip's items to a site\n"
-            "• *Nicobar: cement 50 bag* — enter a requirement for a site\n"
-            "• *slips* — recent slips   • *stock* — all-site stock"
+            "• *list* — open requirements from all sites (A4 PDF to print) · *list nicobar* — one site\n"
+            "• After deciding with Sir, say which shop for each item, by voice or text: _N17 N18 Om Traders 380_, "
+            "_N19 nahi mila_, _N20 already sent_, _N21 not needed_. Prices and specs are optional.\n"
+            "• Tap 📤 *Send for approval*. Once approved, one signed purchase indent per shop is ready to print.\n"
+            "• Give the shops' bills/challans to Krishna — he records them against the indents.\n"
+            "• *dispatch Nicobar AN01F3868* + the items (or a 📷 photo of the loading list) — I draft the "
+            "*Delivery Slip*, check it against indents and bills, and you tap ✅ *Issue slip*. Print two copies.\n"
+            "• *edit PS-42* — pull back a list to change it   • *status* — where everything stands\n"
+            "• *Nicobar: cement 50 bag* — enter a requirement for a site   • *find cement* — search the records"
+        )
+    if p.role == "office":
+        return (
+            f"🙏 Namaste {p.name}.\n\n"
+            "• Watch the *Kailash Material* group. When a site posts a requirement, *forward* it to me "
+            "(text, photo or voice). Forward several at once if you like.\n"
+            "• I log it by site and tell you when the consolidated list is ready. Tap 🖨 *Full list* to print it "
+            "for Abbas. *list nicobar* prints one site.\n"
+            "• When indents are approved you get 🖨 *Indents* — one PDF, one page per shop, to print.\n"
+            "• *status* — where everything stands   • *records* — the records page   • *find cement* — search\n"
+            "• *Nicobar: cement 50 bag* — type a requirement for a site yourself"
+            + ("\n\n👁 You also get the morning list of anything stuck." if p.monitor else "")
         )
     if p.role == "approver":
         return (
             f"🙏 Namaste {p.name}.\n\n"
-            "Purchase slips come to you here with a PDF. Reply to the slip:\n"
+            "Purchase lists come to you here, grouped by shop, with the PDF on top. Reply to the list:\n"
             "• *yes* / *haan* / 👍 — approve everything\n"
             "• *no* / *nahi* — reject\n"
             "• *3 nahi* — approve all except line 3\n"
             "• *only 1 2* — approve only lines 1 and 2\n"
             "• anything else — sent to logistics as your question\n\n"
-            "• *pending* — slips waiting for you   • *report* — this month's spend"
+            "• *pending* — lists waiting for you   • *report* — this month's spend   • *status* — the pipeline\n"
+            "• *records* — open the records page"
         )
     if p.role == "accounts":
-        return (f"🙏 Namaste {p.name}. You receive approved purchase lists and every shop bill logistics records, "
-                "checked against the signed challan.\n• *report* — this month's spend and credit by shop\n"
-                "• *pending* — lists waiting for approval")
-    return f"🙏 Namaste {p.name}. You receive copies of approved purchase lists.\n• *report* — this month's spend\n• *pending* — lists waiting for approval"
+        return (
+            f"🙏 Namaste {p.name}.\n\n"
+            "• When Abbas or Vijay hand you a shop's bill or challan, send me a 📷 *photo* of it. I match it to the "
+            "approved indent and flag any price, quantity or item that doesn't match.\n"
+            "• Then reply to my message with the *Tally voucher number* (or send *tally BL-12 P-345*).\n"
+            "• When indents are approved you get 🖨 *Indents* to print.\n"
+            "• *report* — spend and credit by shop   • *status* — the pipeline   • *find Om Traders* — search"
+        )
+    if p.role == "buyer":
+        return (f"🙏 Namaste {p.name}. Approved purchase indents are printed at the office. Take the indent to the "
+                "shop, buy only what is on it, and bring the shop's bill or challan back to Krishna.")
+    return (f"🙏 Namaste {p.name}. You get short updates at each step, with buttons to open the documents.\n"
+            "• *status* — where everything stands   • *records* — the records page\n"
+            "• *find cement* — search   • *report* — this month's spend   • *pending* — lists waiting for approval")
 
 
 def split_text(text: str, limit: int = 3800) -> list[str]:

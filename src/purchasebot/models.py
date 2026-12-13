@@ -26,7 +26,8 @@ SENT = "SENT"               # already sent to site earlier; closed without a pur
 DROP = "DROP"               # not needed; closed
 NOTE_ACTIONS = (PENDING_STOCK, SENT, DROP)
 
-# Challan statuses
+# Purchase indent statuses. In the code an indent is a "challan" (its table and the ids are older than the
+# name); on paper and in every message it is a "Purchase Indent". A shop's own challan is a bill here.
 OPEN = "OPEN"
 PART_BILLED = "PART_BILLED"
 BILLED = "BILLED"
@@ -132,6 +133,17 @@ class DispatchItem:
     slip_no: str | None
     stock_item: bool
     received_qty: float | None
+    flags: list[Flag] = field(default_factory=list)
+    remark: str = ""
+    indent_no: str | None = None
+    vendor: str | None = None
+    bill_refs: list[str] = field(default_factory=list)
+
+
+# Dispatch statuses: DRAFT until logistics issues the delivery slip, OPEN while in transit.
+DISPATCH_DRAFT = "DRAFT"
+IN_TRANSIT = "OPEN"
+RECEIVED = "RECEIVED"
 
 
 @dataclass
@@ -147,6 +159,17 @@ class Dispatch:
     received_at: str | None
     received_by: str | None
     items: list[DispatchItem] = field(default_factory=list)
+    vehicle_no: str = ""
+    issued_at: str | None = None
+    signature: str | None = None
+    verify_code: str | None = None
+    pdf_path: str | None = None
+    signed_media: list[str] = field(default_factory=list)
+    receipt_note: str = ""
+
+    @property
+    def flagged(self) -> list[DispatchItem]:
+        return [i for i in self.items if i.flags]
 
 
 @dataclass
@@ -190,6 +213,23 @@ class Slip:
 
     def lines_for_site(self, site_code: str) -> list[SlipLine]:
         return [l for l in self.lines if l.site_code == site_code]
+
+    def shops(self) -> list[str]:
+        """Shops in the order their lines appear: one purchase indent each."""
+        return list(OrderedDict.fromkeys(l.vendor for l in self.lines))
+
+    def lines_for_shop(self, vendor: str) -> list[SlipLine]:
+        return [l for l in self.lines if l.vendor == vendor]
+
+    def site_totals(self, approved_only: bool = False) -> list[tuple[str, int, float]]:
+        totals: OrderedDict[str, list] = OrderedDict()
+        for l in self.lines:
+            if approved_only and l.status != "APPROVED":
+                continue
+            t = totals.setdefault(l.site_code, [0, 0.0])
+            t[0] += 1
+            t[1] += l.est_amount
+        return [(s, n, round(a, 2)) for s, (n, a) in totals.items()]
 
     def vendor_totals(self, approved_only: bool = False) -> list[tuple[str, int, float]]:
         totals: OrderedDict[str, list] = OrderedDict()
@@ -258,6 +298,7 @@ class Bill:
     created_at: str
     recorded_at: str | None
     lines: list[BillLine] = field(default_factory=list)
+    tally_ref: str = ""
 
     @property
     def lines_total(self) -> float:

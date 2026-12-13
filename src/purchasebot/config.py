@@ -61,10 +61,11 @@ class Settings(BaseSettings):
     timezone: str = "Asia/Kolkata"
     admin_token: str = ""
     privacy_contact: str = ""  # email or phone shown on /privacy (Meta needs a privacy policy URL to go Live)
+    records_key: str = ""  # secret behind everyone's records-page link; generated into data/records.key when empty
 
     # --- Controls ---
     price_alert_pct: float = 5.0  # flag a line when the rate is this much above the last purchase
-    challan_valid_days: int = 7  # a signed shop challan is good for this many days after approval
+    challan_valid_days: int = 7  # a signed purchase indent is good for this many days after approval
     recent_purchase_days: int = 10  # flag repeat purchases of the same item for the same site
     approval_reminder_hours: float = 4.0
     max_approval_reminders: int = 3
@@ -73,6 +74,7 @@ class Settings(BaseSettings):
     logistics_todo_hour: int = 8  # morning to-do list for logistics; -1 disables
     forward_batch_seconds: int = 90  # quiet time after Abbas's last forward before the summary
     receipt_reminder_hours: float = 48  # ask the site again if a dispatch isn't confirmed
+    unbilled_alert_days: int = 3  # approved indents with no bill after this many days are called out
     stale_requirement_days: int = 3  # requirements older than this are called out
     scheduler_interval_seconds: int = 300
     allow_unsigned_webhooks: bool = False  # only for local testing

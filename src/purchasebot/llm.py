@@ -141,6 +141,23 @@ class UsageItem:
     unit: str
 
 
+@dataclass
+class ReceivedLine:
+    line_no: int
+    qty: float
+    remark: str = ""
+
+
+@dataclass
+class SignedSlipParse:
+    """What a photo of the ticked and signed delivery slip says."""
+    dispatch_no: str = ""
+    lines: list[ReceivedLine] = field(default_factory=list)
+    signed: bool = False
+    receiver: str = ""
+    unclear: list[str] = field(default_factory=list)
+
+
 class Parser(Protocol):
     def parse_requisition(self, text: str, site_name: str, known_items: list[str],
                           current: list[ParsedItem] | None = None, images: list[tuple[bytes, str]] | None = None) -> ReqParse: ...
@@ -152,6 +169,7 @@ class Parser(Protocol):
     def parse_usage(self, text: str, stock_items: list[dict]) -> list[UsageItem]: ...
     def parse_bill(self, text: str, images: list[tuple[bytes, str]], challan_lines: list[dict]) -> BillParse: ...
     def match_rates(self, items: list[dict]) -> dict[int, int]: ...
+    def parse_signed_slip(self, images: list[tuple[bytes, str]], slips: list[dict]) -> SignedSlipParse: ...
 
 
 # ---------------------------------------------------------------- Claude
@@ -178,7 +196,7 @@ OPEN REQUIREMENTS lists what site engineers asked for, each with a ref like N17 
 - BUY: he names a shop. vendor = the shop. rate = a price per unit only if he states one, else 0.
 - PENDING: not available now ("not available", "nahi mila", "stock nahi hai", "out of stock", "baad mein", "dispatch pending"). The item stays on the open list. remark = why, and where he tried if he says so.
 - SENT: already sent to the site earlier ("already sent", "pehle bhej diya", "last consignment mein gaya", "MV Manav Star se gaya"). remark = how or when it went (vessel, date) if he says so.
-- DROP: not needed or cancelled ("not needed", "zarurat nahi", "cancel"). remark = the reason.
+- DROP: not needed, cancelled, or decided not to buy ("not needed", "zarurat nahi", "cancel", "skip", "mat lo", "nahi lena"). remark = the reason.
 
 Refs: he may give ranges ("N1 to N5", "N1 se N5" = N1, N2, N3, N4, N5), lists ("N2, N3 aur N7"), or say "baaki sab" / "rest" / "all others" = every open requirement he has not mentioned yet (of the site he is talking about, or all sites if he names none). He may also name items instead of refs; match them to the open requirement.
 
@@ -187,9 +205,9 @@ For each line:
 - site_code: one of the SITES codes (from the ref, or from the note).
 - name, item_key, unit, qty: as in the requirement when a ref is used (use the requested qty unless he states another); otherwise a clear English name, a short lowercase key (reuse KNOWN ITEM KEYS when it is the same item), and a unit.
 - vendor: for BUY only, else "". If it matches one of KNOWN SHOPS (spelling variations like Ome/Om, Hera/Hira), use the known name exactly. Otherwise write the shop name as he said it; do not add words like Traders, Stores or Trading.
-- rate: per unit in rupees if stated ("62/kg" with qty in mt -> rate per mt = 62000), else 0.
+- rate: per unit in rupees if stated, including a negotiated or agreed price ("380 pe fix hua", "rate 62/kg"; "62/kg" with qty in mt -> rate per mt = 62000), else 0.
 - lump_sum: total rupees for the line if he gives a total instead of a rate, else 0.
-- remark: as described above for PENDING / SENT / DROP; for BUY anything he adds about the purchase ("brand Supreme", "urgent"), else "".
+- remark: as described above for PENDING / SENT / DROP; for BUY any specification or instruction he adds about the purchase ("brand Supreme", "ISI mark only", "20 ft length", "urgent"), else "". A changed quantity goes in qty, not in remark.
 - unclear: only parts of the note you could not place at all. A PENDING / SENT / DROP item is not unclear - put the reason in remark.
 - note: "" for a new plan.
 
@@ -221,6 +239,16 @@ Extract:
 - unclear: list entries you could not read."""
 
 _RECEIPT_SYSTEM = """A site engineer is reporting what was actually delivered against a list of dispatched lines (numbered). For each line he mentions, return the quantity received. "ok"/"received"/"aa gaya" for a line means the full quantity; "nahi aaya"/"not received" means 0. Lines he does not mention: omit them."""
+
+_SIGNED_SLIP_SYSTEM = """A site engineer of a construction company has photographed the DELIVERY SLIP that came with a consignment, after checking the goods. The printed slip has numbered lines with the quantity sent; next to each line the engineer ticks a box, may write the quantity actually received, and may write a remark (short, damaged, wrong size). At the bottom the engineer signs.
+
+DELIVERY SLIPS EXPECTED lists the slips that could be in the photo, with their lines.
+Return:
+- dispatch_no: the slip number printed on the page (like DS-0012), "" if not readable.
+- lines: one entry for every printed line you can see. qty = the quantity received: the handwritten number if one is written; the full sent quantity if the line is ticked with nothing written; 0 if it is crossed out or marked not received. remark = any handwritten remark on that line, else "". Omit lines you cannot read at all.
+- signed: true only if there is a handwritten signature in the receiver's box.
+- receiver: the name written or printed near the signature, else "".
+- unclear: anything you could not read with confidence (quote it briefly). Never guess a quantity: if you can't read it, leave the line out and say so here."""
 
 _USAGE_SYSTEM = """A site engineer reports materials used/consumed at site. Return each item with quantity and unit. If the item matches one in SITE STOCK, reuse its item_key and unit exactly."""
 
@@ -348,6 +376,23 @@ RECEIPT_SCHEMA = {
         "additionalProperties": False,
     }}},
     "required": ["lines"],
+    "additionalProperties": False,
+}
+SIGNED_SLIP_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "dispatch_no": {"type": "string"},
+        "lines": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"line_no": {"type": "integer"}, "qty": {"type": "number"}, "remark": {"type": "string"}},
+            "required": ["line_no", "qty", "remark"],
+            "additionalProperties": False,
+        }},
+        "signed": {"type": "boolean"},
+        "receiver": {"type": "string"},
+        "unclear": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["dispatch_no", "lines", "signed", "receiver", "unclear"],
     "additionalProperties": False,
 }
 USAGE_SCHEMA = {
@@ -511,6 +556,23 @@ class ClaudeParser:
         d = self._call(_RECEIPT_SYSTEM, [{"type": "text", "text": f"DISPATCHED LINES:\n{listing}\n\nENGINEER SAYS:\n{text}"}], RECEIPT_SCHEMA)
         return [QtyLine(int(x["line_no"]), max(0.0, float(x["qty"]))) for x in d["lines"]]
 
+    def parse_signed_slip(self, images, slips):
+        listing = "\n\n".join(
+            f"{s['dispatch_no']}:\n" + "\n".join(f"  {l['line_no']}. {l['name']} - sent {l['qty']:g} {l['unit']}"
+                                                for l in s["lines"]) for s in slips) or "(none)"
+        content: list[dict] = []
+        for data, mime in images:
+            block = "document" if mime == "application/pdf" else "image"
+            content.append({"type": block, "source": {"type": "base64", "media_type": mime,
+                                                      "data": base64.standard_b64encode(data).decode()}})
+        content.append({"type": "text", "text": f"DELIVERY SLIPS EXPECTED:\n{listing}"})
+        d = self._call(_SIGNED_SLIP_SYSTEM, content, SIGNED_SLIP_SCHEMA)
+        return SignedSlipParse(
+            dispatch_no=d["dispatch_no"].strip(),
+            lines=[ReceivedLine(int(l["line_no"]), max(0.0, float(l["qty"])), l["remark"].strip()) for l in d["lines"]],
+            signed=bool(d["signed"]), receiver=d["receiver"].strip(), unclear=d["unclear"],
+        )
+
     def parse_usage(self, text, stock_items):
         listing = "\n".join(f"key={s['item_key']} | {s['name']} | {s['qty']:g} {s['unit']}" for s in stock_items) or "(empty)"
         d = self._call(_USAGE_SYSTEM, [{"type": "text", "text": f"SITE STOCK:\n{listing}\n\nENGINEER SAYS:\n{text}"}], USAGE_SCHEMA)
@@ -533,7 +595,8 @@ _SLIP_REFS = re.compile(r"^\s*(?P<refs>(?:[a-z]\d+(?:\s*(?:-|to|se)\s*[a-z]?\d+)
 _SLIP_VENDOR = re.compile(r"^(?:from\s+)?(?P<vendor>[a-z][a-z .&']*?)(?:\s+se)?\s*@?\s*(?:rs\.?\s*)?(?P<rate>\d+(?:\.\d+)?)?\s*(?:/\s*\w+)?\s*$",
                           re.IGNORECASE)
 _NOTE_ACTIONS = [
-    ("DROP", re.compile(r"\b(not needed|no need|cancel(?:led)?|drop|zarurat nahi|nahi chahiye)\b", re.IGNORECASE)),
+    ("DROP", re.compile(r"\b(not needed|no need|cancel(?:led)?|drop|skip|don'?t buy|mat lo|nahi lena|zarurat nahi|nahi chahiye)\b",
+                        re.IGNORECASE)),
     ("SENT", re.compile(r"\b(already sent|sent already|bhej diya|bheja hua|already dispatched|gaya hua|gaya tha)\b", re.IGNORECASE)),
     ("PENDING", re.compile(r"\b(not available|unavailable|nahi mila|out of stock|no stock|pending|later|baad mein)\b", re.IGNORECASE)),
 ]
@@ -706,6 +769,10 @@ class RuleParser:
                 it.slip_line_id = match["id"]
                 used.add(match["id"])
         return DispatchParse(carrier=carrier, note=note, items=items)
+
+    def parse_signed_slip(self, images, slips):
+        # Offline there is no reading of handwriting: the photo is kept as evidence and the engineer taps instead.
+        return SignedSlipParse(unclear=["photo reading needs the AI service"])
 
     def parse_receipt(self, text, lines):
         out = []

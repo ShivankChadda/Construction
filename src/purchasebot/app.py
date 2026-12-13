@@ -1,4 +1,4 @@
-"""HTTP server: WhatsApp webhook, slip verification page, health check."""
+"""HTTP server: WhatsApp webhook, verification pages for printed documents, the records page, health check."""
 
 from __future__ import annotations
 
@@ -10,13 +10,13 @@ from contextlib import asynccontextmanager
 from html import escape
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 
-from . import clock
+from . import clock, records
 from .config import Settings, get_settings
 from .fmt import inr, qty
 from .signing import canonical
-from .store import billed_qty, challan_by_number, load_slip
+from .store import billed_qty, challan_by_number, dispatch_by_number, load_slip
 from .whatsapp import parse_webhook, verify_signature
 from .workflow import Bot
 
@@ -90,9 +90,47 @@ def create_app(bot: Bot | None = None, settings: Settings | None = None, run_sch
         bot.tick()
         return {"ok": True}
 
+    def _reader(k: str):
+        who = bot.links.person(bot.roster, k)
+        if who is None:
+            # Same answer for a wrong link and a removed person: the page doesn't say which.
+            raise HTTPException(status_code=404, detail="Not found")
+        return who
+
+    @app.get("/records", response_class=HTMLResponse)
+    def records_page(request: Request, k: str = "", q: str = "", site: str = ""):
+        who = _reader(k)
+        qp = request.query_params  # "from" is a Python keyword, so the dates are read here
+        html = records.dashboard_html(bot.db, bot.roster, who, k, q=q[:200], site=site[:10],
+                                      date_from=qp.get("from", "")[:10], date_to=qp.get("to", "")[:10], settings=settings)
+        return HTMLResponse(html, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+    @app.get("/records/trace", response_class=HTMLResponse)
+    def records_trace(k: str = "", id: str = ""):
+        who = _reader(k)
+        html = records.trace_html(bot.db, bot.roster, who, k, id)
+        if html is None:
+            raise HTTPException(status_code=404, detail="Not found")
+        return HTMLResponse(html, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+    @app.get("/records/file/{kind}/{ident}/{n}")
+    def records_file(kind: str, ident: int, n: int, k: str = ""):
+        who = _reader(k)
+        path = records.file_path(bot.db, settings, f"{kind}/{ident}/{n}")
+        if path is None:
+            raise HTTPException(status_code=404, detail="Not found")
+        bot.db.audit(who.phone, "records_file", f"{kind}/{ident}/{n}")
+        return FileResponse(path, headers={"Cache-Control": "no-store"})
+
     @app.get("/verify/{slip_no}", response_class=HTMLResponse)
     def verify_slip(slip_no: str, c: str = ""):
-        if slip_no.count("-") == 2:  # PS-0007-1: a shop's challan
+        if slip_no.upper().startswith("DS"):  # DS-0012: a delivery slip
+            d = dispatch_by_number(bot.db, slip_no)
+            if not d or not d.verify_code or not hmac.compare_digest(c.upper(), d.verify_code):
+                raise HTTPException(status_code=404, detail="Not found")
+            valid = bot.signer.verify(canonical(bot.dispatch_payload(d)), d.signature or "")
+            return HTMLResponse(_delivery_page(d, bot.roster, valid))
+        if slip_no.count("-") == 2:  # PS-0007-1: a shop's purchase indent
             ch = challan_by_number(bot.db, slip_no)
             if not ch or not ch.verify_code or not hmac.compare_digest(c.upper(), ch.verify_code):
                 raise HTTPException(status_code=404, detail="Not found")
@@ -167,9 +205,9 @@ Prepared by {escape(slip.prepared_by_name)} · Verification code {escape(slip.ve
 def _challan_page(ch, company: str, valid: bool, billed: dict[int, float], site_name) -> str:
     expired = bool(ch.valid_until) and clock.now_iso() > ch.valid_until
     if not valid:
-        verdict = "<div class='bad'>✘ Signature check FAILED — do not supply against this challan</div>"
+        verdict = "<div class='bad'>✘ Signature check FAILED — do not supply against this indent</div>"
     elif ch.status == "CANCELLED":
-        verdict = "<div class='bad'>✘ This challan was cancelled — do not supply</div>"
+        verdict = "<div class='bad'>✘ This indent was cancelled — do not supply</div>"
     elif ch.status == "BILLED":
         verdict = (f"<div class='warn'>Genuine, but <b>already billed</b> on {clock.fmt(ch.billed_at)} — "
                    "do not supply again against it</div>")
@@ -200,7 +238,7 @@ th,td{{text-align:left;padding:8px 6px;border-bottom:1px solid var(--rule);verti
 td small{{display:block;color:var(--muted)}} .wrap{{overflow-x:auto}}
 </style></head><body><main>
 <div class="muted">{escape(company)}</div>
-<h1>Purchase challan {escape(ch.challan_no)}</h1>
+<h1>Purchase indent {escape(ch.challan_no)}</h1>
 <p>To <b>{escape(ch.vendor)}</b></p>
 {verdict}
 <p>Approved by <b>{escape(ch.decided_by_name or '')}</b> on {clock.fmt(ch.decided_at)}{valid_line}<br>
@@ -209,4 +247,45 @@ Verification code {escape(ch.verify_code or '')}</p>
 <tbody>{rows}</tbody></table></div>
 <p class="muted">Supply only the items and quantities still open. If the paper you were shown differs from this page,
 it has been altered.</p>
+</main></body></html>"""
+
+
+def _delivery_page(d, roster, valid: bool) -> str:
+    if not valid:
+        verdict = "<div class='bad'>✘ Signature check FAILED — this delivery slip has been altered</div>"
+    elif d.status == "RECEIVED":
+        who = roster.person(d.received_by or "")
+        verdict = (f"<div class='ok'>✔ Genuine — received at site on {clock.fmt(d.received_at)}"
+                   f"{' by ' + escape(who.name) if who else ''}</div>")
+    else:
+        verdict = "<div class='ok'>✔ Genuine — in transit, not yet confirmed by the site</div>"
+    rows = "".join(
+        f"<tr><td>{i.line_no}</td><td>{escape(i.name)}<small>{escape(i.indent_no or '')} {escape(i.vendor or '')}</small></td>"
+        f"<td>{qty(i.qty)} {escape(i.unit)}</td>"
+        f"<td>{'' if i.received_qty is None else qty(i.received_qty)}</td></tr>"
+        for i in d.items
+    )
+    meta = " · ".join(x for x in (f"Vehicle {escape(d.vehicle_no)}" if d.vehicle_no else "",
+                                  f"via {escape(d.carrier)}" if d.carrier else "") if x)
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Verify {escape(d.dispatch_no)}</title>
+<style>
+:root{{--ink:#1f2933;--muted:#6b7280;--rule:#e5e7eb;--bg:#fafaf9;--ok:#15803d;--bad:#b91c1c}}
+body{{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}}
+main{{max-width:760px;margin:0 auto;padding:20px 16px}}
+h1{{font-size:20px;margin:0 0 4px}} .muted{{color:var(--muted)}}
+.ok,.bad{{padding:12px 14px;border-radius:8px;font-weight:600;margin:14px 0;color:#fff}}
+.ok{{background:var(--ok)}} .bad{{background:var(--bad)}}
+table{{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}}
+th,td{{text-align:left;padding:8px 6px;border-bottom:1px solid var(--rule);vertical-align:top}}
+td small{{display:block;color:var(--muted)}} .wrap{{overflow-x:auto}}
+</style></head><body><main>
+<div class="muted">{escape(roster.company.name)}</div>
+<h1>Delivery slip {escape(d.dispatch_no)}</h1>
+<p>To <b>{escape(roster.site_name(d.site_code))}</b> · issued {clock.fmt(d.issued_at)}{(' · ' + meta) if meta else ''}</p>
+{verdict}
+<div class="wrap"><table><thead><tr><th>#</th><th>Item</th><th>Sent</th><th>Received</th></tr></thead>
+<tbody>{rows}</tbody></table></div>
+<p class="muted">Verification code {escape(d.verify_code or '')}. If the paper you hold differs from this page, it has been
+altered.</p>
 </main></body></html>"""

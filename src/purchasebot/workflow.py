@@ -1,11 +1,15 @@
 """The purchase workflow, driven by WhatsApp messages.
 
-    Engineer ──list/voice/photo──▶ draft requisition ──✅──▶ REQ-NIC-0012 (items N17, N18…)
-    Abbas ──"N17 N18 Om se, N19 nahi mila, N20 already sent"──▶ draft purchase list PS-0042
-          (shop per item, last rates, checks; not-available / already-sent items noted) ──📤──▶
-    Approver ──"yes" / "3 nahi" / button──▶ signed list + one signed challan per shop ──▶ Abbas
-    Abbas ──photo of the shop's bill──▶ checked against the challan ──✅──▶ approver, accounts, rates
-    Abbas ──"dispatch PS-42"──▶ engineer ──"All received" / shortage──▶ site stock
+    Site posts in the group ──Himani/Sowmya forward──▶ REQ-NIC-0012 (items N17, N18…) ──▶ consolidated list
+    Abbas ──"N17 N18 Om se, N19 nahi mila, N20 already sent"──▶ draft purchase list PS-0042,
+          one purchase indent per shop (last rates, checks; not-available / already-sent items noted) ──📤──▶
+    Approver ──"yes" / "3 nahi" / button──▶ signed list + one signed indent per shop ──▶ office prints them
+    Krishna ──photo of the shop's bill──▶ checked against the indent ──✅──▶ records (+ Tally voucher no.)
+    Abbas ──dispatch details──▶ Delivery Slip DS-0004, reconciled with indents and bills ──✅ Issue──▶
+          engineer, Krishna, Abbas
+    Engineer ──photo of the signed slip / "All received" / shortage──▶ site stock
+
+Messages are short; documents come when a button is tapped. Everything is searchable on the records page.
 
 Every handler runs under one lock: messages are processed one at a time.
 """
@@ -30,12 +34,14 @@ from .fmt import inr, lakh, qty
 from .google_sync import GoogleSync, enqueue, process_queue
 from .llm import (DISPATCH_WORDS, UNITS, ParsedDispatchItem, ParsedItem, ParsedSlipLine, ParseError, Parser, ReqParse,
                   norm_key, norm_unit)
-from .models import (APPROVED, BILLED, BUY, CANCELLED, DRAFT, DROP, PART_BILLED, PARTIAL, PENDING, PENDING_STOCK,
-                     REJECTED, SENT, Challan, Flag, Slip)
-from .pdf import render_challan_pdf, render_requirements_pdf, render_slip_pdf
+from .links import LinkKeys
+from .models import (APPROVED, BILLED, BUY, CANCELLED, DISPATCH_DRAFT, DRAFT, DROP, IN_TRANSIT, PART_BILLED, PARTIAL,
+                     PENDING, PENDING_STOCK, REJECTED, SENT, Challan, Dispatch, Flag, Slip)
+from .pdf import (render_challan_pdf, render_delivery_slip_pdf, render_indents_pdf, render_requirements_pdf,
+                  render_slip_pdf)
 from .rates import RateBook
 from .rates import record as record_rate
-from .roster import READERS, Person, Roster
+from .roster import READERS, RECORDS_ROLES, Person, Roster
 from .signing import Signer, canonical, verify_code
 from .speech import Speech, SpeechError
 from .whatsapp import REENGAGEMENT_ERROR, Incoming, WhatsApp, WhatsAppError
@@ -43,8 +49,34 @@ from .whatsapp import REENGAGEMENT_ERROR, Incoming, WhatsApp, WhatsAppError
 log = logging.getLogger(__name__)
 
 HELP_WORDS = {"help", "menu", "start", "hi", "hello", "namaste", "madad", "?"}
-# A photo or message from logistics that is a shop's bill rather than a requirement list.
+# A photo or message that is a shop's bill rather than a requirement list.
 BILL_WORDS = re.compile(r"\b(bill|invoice|cash ?memo|challan|receipt|parchi|purchi)\b", re.IGNORECASE)
+# A photo from a site that is the signed delivery slip coming back.
+RECEIPT_WORDS = re.compile(r"\b(ds-?\d+|delivery|slip|received|receiving|signed|mila|aa gaya|aagaya|pahunch)\b",
+                           re.IGNORECASE)
+# Indian vehicle registration: AN01F3868, AN 01 AB 1234, AN-01-F-3868.
+VEHICLE_RE = re.compile(r"\b([A-Z]{2})[ -]?(\d{1,2})[ -]?([A-Z]{0,3})[ -]?(\d{4})\b", re.IGNORECASE)
+# "tally 1234", "voucher no 45", "TL/2026/45": a Tally voucher number on its own.
+TALLY_RE = re.compile(r"^\s*(?:tally\s*)?(?:v(?:oucher|ch)?\.?\s*(?:no\.?|number)?\s*)?[:#-]?\s*"
+                      r"([A-Za-z0-9][A-Za-z0-9/\-]{0,24})\s*$", re.IGNORECASE)
+
+
+def vehicle_no(text: str) -> str:
+    m = VEHICLE_RE.search(text or "")
+    return "".join(m.groups()).upper() if m else ""
+
+
+_VEHICLE_FILLER = {"vehicle", "no", "no.", "number", "gaadi", "gadi", "gaddi", "truck", "bus", "tempo", "pickup", "reg",
+                   "registration", "is", "hai", "-", ":"}
+
+
+def only_vehicle(text: str) -> str:
+    """The vehicle number when a message says nothing else ("AN01F3868", "gaadi no AN 01 F 3868")."""
+    m = VEHICLE_RE.search(text or "")
+    if not m:
+        return ""
+    rest = (text[:m.start()] + " " + text[m.end():]).lower().split()
+    return vehicle_no(text) if all(w in _VEHICLE_FILLER for w in rest) else ""
 
 
 class UserError(Exception):
@@ -71,6 +103,7 @@ class Bot:
         self.speech = speech
         self.signer = signer
         self.gsync = gsync
+        self.links = LinkKeys.from_settings(settings.records_key, settings.database_path)
         self.lock = threading.RLock()
         self._sync_lock = threading.Lock()
         self._zoho_lock = threading.Lock()
@@ -134,7 +167,8 @@ class Bot:
             if ob and self._on_quote(p, msg, ob):
                 return
         handler = {"engineer": self._as_engineer, "logistics": self._as_logistics, "approver": self._as_approver,
-                   "observer": self._as_observer, "accounts": self._as_observer}[p.role]
+                   "observer": self._as_observer, "accounts": self._as_accounts, "office": self._as_office,
+                   "buyer": self._as_observer}[p.role]
         handler(p, msg)
 
     def _db_state_clear_if(self, p: Person, states: tuple[str, ...]) -> None:
@@ -161,8 +195,9 @@ class Bot:
             self.db.record_outbound(wamid, phone, kind, entity)
         return wamid
 
-    def _buttons(self, to: Person, body: str, buttons: list[tuple[str, str]], kind: str = "info", entity: str = "") -> str:
-        wamid = self.wa.send_buttons(to.phone, body, buttons)
+    def _buttons(self, to: Person, body: str, buttons: list[tuple[str, str]], kind: str = "info", entity: str = "",
+                 header_path: str = "") -> str:
+        wamid = self.wa.send_buttons(to.phone, body, buttons, header_path=header_path)
         self.db.record_outbound(wamid, to.phone, kind, entity)
         return wamid
 
@@ -170,6 +205,118 @@ class Bot:
         wamid = self.wa.send_document(to.phone, path, caption=caption)
         self.db.record_outbound(wamid, to.phone, kind, entity)
         return wamid
+
+    def _notice(self, to: Person, text: str, buttons: list[tuple[str, str]] | None = None, kind: str = "notice",
+                entity: str = "", summary: str = "") -> bool:
+        """A short update. Documents are not sent with it: each button fetches one when tapped."""
+        buttons = buttons or []
+
+        def send():
+            if buttons and len(text) <= 1000:
+                self._buttons(to, text, buttons, kind=kind, entity=entity)
+            else:
+                self._text(to, text, kind=kind, entity=entity)
+                if buttons:
+                    self._buttons(to, "Open:", buttons, kind=kind, entity=entity)
+
+        first = re.sub(r"[*_~]", "", text.strip().splitlines()[0] if text.strip() else "")
+        return self._notify(to, summary or first[:200], send)
+
+    def _tell(self, people: list[Person], text: str, buttons: list[tuple[str, str]] | None = None,
+              skip: tuple[str, ...] = (), kind: str = "notice", entity: str = "") -> None:
+        """The same short update to several people, once each."""
+        seen = set(skip)
+        for person in people:
+            if person.phone in seen:
+                continue
+            seen.add(person.phone)
+            self._notice(person, text, buttons, kind=kind, entity=entity)
+
+    def records_url(self, p: Person, q: str = "") -> str:
+        from urllib.parse import quote
+
+        url = f"{self.s.public_base_url.rstrip('/')}/records?k={self.links.token(p.phone)}"
+        return url + (f"&q={quote(q)}" if q else "")
+
+    def _send_records_link(self, p: Person, q: str = "", body: str = "") -> None:
+        if p.role not in RECORDS_ROLES:
+            return self._text(p, "The records page is for the head office. Ask the office for any old record.")
+        what = f"everything about *{q}*" if q else "every requisition, indent, bill and delivery"
+        self.wa_link(p, body or f"🔎 Records: {what}. Your personal link; please don't forward it.",
+                     "🔗 Open records", self.records_url(p, q))
+
+    def wa_link(self, p: Person, body: str, button: str, url: str) -> None:
+        wamid = self.wa.send_link(p.phone, body, button, url)
+        self.db.record_outbound(wamid, p.phone, "link")
+
+    # ---- documents on demand ----
+
+    def _doc_button(self, p: Person, kind: str, arg: str) -> None:
+        """DOC:<kind>:<arg> buttons: send the one document asked for."""
+        if kind == "rec":
+            return self._send_records_link(p, arg)
+        if kind == "list":
+            site = None if arg == "ALL" else arg
+            if p.role == "engineer" and site != p.site:
+                return self._text(p, "That list is for the office.")
+            return self._send_list_pdf(p, site)
+        if kind in ("ds", "sds"):
+            d = store.load_dispatch(self.db, int(arg))
+            if d is None or (p.role == "engineer" and d.site_code != p.site):
+                return self._text(p, "That delivery slip is for another site.")
+            if kind == "ds":
+                return self._doc(p, d.pdf_path or "", f"{d.dispatch_no} · delivery slip to {self.roster.site_name(d.site_code)}")
+            pages = [m for m in d.signed_media if Path(m).exists()]
+            if not pages:
+                return self._text(p, f"No signed copy of {d.dispatch_no} has come back yet.")
+            for i, m in enumerate(pages, start=1):
+                self._doc(p, m, f"{d.dispatch_no} · signed at site" + (f" (photo {i})" if len(pages) > 1 else ""))
+            return
+        if p.role == "engineer":
+            return self._text(p, "That document is for the office.")
+        if kind == "slip":
+            slip = store.load_slip(self.db, int(arg))
+            if slip is None or not slip.pdf_path:
+                return self._text(p, "That list isn't available.")
+            label = {APPROVED: "signed", PARTIAL: "signed, partly approved", REJECTED: "rejected"}.get(slip.status, "pending")
+            return self._doc(p, slip.pdf_path, f"{slip.slip_no} — purchase list ({label})"
+                             + (f" · code {slip.verify_code}" if slip.verify_code else ""))
+        if kind == "ind":
+            slip = store.load_slip(self.db, int(arg))
+            challans = store.challans_for_slip(self.db, slip.id) if slip else []
+            if not challans:
+                return self._text(p, "No purchase indents were issued for that list.")
+            path = self._indents_pdf(slip, challans)
+            return self._doc(p, str(path), f"{slip.slip_no} · {render.n_word(len(challans), 'purchase indent')}, "
+                                           "one shop per page — print and give each to its shop")
+        if kind == "bill":
+            bill = store.load_bill(self.db, int(arg))
+            pages = [m for m in (bill.media if bill else []) if Path(m).exists()]
+            if not pages:
+                return self._text(p, "There is no photo of that bill (it was typed in).")
+            for i, m in enumerate(pages, start=1):
+                self._doc(p, m, f"{bill.bill_ref} · {bill.vendor or 'shop'} bill" + (f" (page {i})" if len(pages) > 1 else ""))
+            return
+        self._text(p, "That document isn't available.")
+
+    def _indents_pdf(self, slip: Slip, challans: list[Challan]) -> Path:
+        path = Path(self.s.pdf_dir) / f"{slip.slip_no}_indents.pdf"
+        render_indents_pdf(challans, self.roster, path, verify_url=self.verify_url,
+                           buyer=self._buyer_names(), slip_no=slip.slip_no)
+        return path
+
+    def _buyer_names(self) -> str:
+        return " or ".join(x.name for x in self.roster.buyers())
+
+    def _send_list_pdf(self, p: Person, site_code: str | None = None) -> None:
+        items = [i for i in store.open_items(self.db) if site_code is None or i["site_code"] == site_code]
+        where = self.roster.site_name(site_code) if site_code else "all sites"
+        if not items:
+            return self._text(p, f"✅ Nothing is pending for {where}.")
+        stamp = clock.now().strftime('%Y%m%d-%H%M')
+        path = Path(self.s.pdf_dir) / "lists" / f"requirements-{site_code or 'all'}-{stamp}.pdf"
+        render_requirements_pdf(items, self.roster, path, site_code=site_code)
+        self._doc(p, str(path), f"Material requirement list — {where}, {render.n_items(len(items))} pending (A4)")
 
     def _notify(self, to: Person, summary: str, send) -> bool:
         """Run `send()`; if the person is outside WhatsApp's 24h window, send the
@@ -195,16 +342,28 @@ class Bot:
         action, *args = msg.button_id.split(":")
         if action == "SHOW_PENDING":
             return self._show_pending(p)
+        if action == "DOC" and len(args) >= 2:
+            return self._doc_button(p, args[0], ":".join(args[1:]))
         role_actions = {
-            "engineer": {"RQ_OK", "RQ_EDIT", "RQ_X", "GR_ALL", "GR_SHORT"},
-            "logistics": {"RQ_OK", "RQ_EDIT", "RQ_X", "SL_SEND", "SL_EDIT", "SL_X", "SITE", "PH_BILL", "PH_REQ",
-                          "BL_OK", "BL_X"},
+            "engineer": {"RQ_OK", "RQ_EDIT", "RQ_X", "GR_ALL", "GR_SHORT", "SG_OK", "SG_FIX", "PH_SLIP", "PH_REQ",
+                         "DS_PICK"},
+            "logistics": {"RQ_OK", "RQ_EDIT", "RQ_X", "SL_SEND", "SL_EDIT", "SL_X", "SITE", "PH_REQ", "PH_DSP",
+                          "DS_OK", "DS_X"},
+            "office": {"RQ_OK", "RQ_EDIT", "RQ_X", "SITE"},
             "approver": {"AP_YES", "AP_NO", "AP_ASK", "AP_PYES", "AP_PNO"},
         }.get(p.role, set())
+        if p in self.roster.bill_recorders():
+            role_actions = role_actions | {"BL_OK", "BL_X", "PH_BILL", "PH_REQ"}
         if action not in role_actions:
             return self._text(p, "That button isn't for you.")
-        if p.role == "logistics" and action != "SITE":
+        if p.role in ("logistics", "office") and action != "SITE":
             self._flush_batch(p.phone)
+        if action in ("DS_OK", "DS_X"):
+            return self._dispatch_button(p, action, int(args[0]))
+        if action in ("SG_OK", "SG_FIX", "DS_PICK"):
+            return self._signed_slip_button(p, action, args)
+        if action in ("PH_SLIP", "PH_DSP"):
+            return self._photo_kind_chosen(p, action)
         if action.startswith("RQ_"):
             return self._req_button(p, action, int(args[0]))
         if action.startswith("SL_"):
@@ -214,7 +373,7 @@ class Bot:
         if action == "SITE":
             return self._site_chosen(p, args[0], args[1] if len(args) > 1 else None)
         if action in ("PH_BILL", "PH_REQ"):
-            return self._photo_kind_chosen(p, action == "PH_BILL")
+            return self._photo_kind_chosen(p, action)
         if action in ("BL_OK", "BL_X"):
             return self._bill_button(p, action, int(args[0]))
         slip_id, version = int(args[0]), int(args[1])
@@ -231,11 +390,18 @@ class Bot:
 
     def _on_quote(self, p: Person, msg: Incoming, ob) -> bool:
         entity = ob["entity"] or ""
-        if entity.startswith("bill:") and p.role in ("approver", "accounts"):
-            # A reply on a shop bill is a comment for logistics, never a decision on a pending list.
+        if entity.startswith("bill:") and p in self.roster.bill_recorders() and msg.kind == "text":
+            bill = store.load_bill(self.db, int(entity.split(":")[1]))
+            m = TALLY_RE.match(msg.text)
+            if bill and bill.status == "RECORDED" and m and re.search(r"\d", m.group(1)):
+                self._set_tally(p, bill, m.group(1))
+                return True
+        if entity.startswith("bill:") and p.role in ("approver", "accounts", "observer", "office"):
+            # A reply on a shop bill is a comment for logistics and accounts, never a decision on a pending list.
             bill = store.load_bill(self.db, int(entity.split(":")[1]))
             text = self._content(msg).text if msg.kind == "audio" else msg.text
-            for l in self.roster.by_role("logistics"):
+            to = {x.phone: x for x in self.roster.by_role("logistics") + self.roster.bill_recorders() if x.phone != p.phone}
+            for l in to.values():
                 self._notify(l, f"{p.name} commented on bill {bill.bill_ref}", lambda l=l: self._text(
                     l, f"💬 *{p.name} on bill {bill.bill_ref}* ({bill.vendor}):\n{text}"))
             self.db.audit(p.phone, "bill_comment", bill.bill_ref, text=text)
@@ -294,7 +460,11 @@ class Bot:
         state, data = self.db.get_state(p.phone)
         if state == "GRN_DETAIL":
             return self._grn_detail(p, msg, data)
+        if state == "SLIP_CONFIRM" and msg.kind in ("text", "audio"):  # a typed correction of what was read
+            return self._grn_detail(p, msg, {"dispatch_id": data["dispatch_id"]})
         t = msg.text.strip().lower()
+        if msg.kind in ("image", "document") and self._slip_candidates(p):
+            return self._engineer_photo(p, self._content(msg))
         if msg.kind == "text":
             if re.fullmatch(r"(stock|stok|maal|inventory)", t):
                 return self._text(p, render.stock_text(store.stock_summary(self.db, p.site), self.roster, p.site))
@@ -429,27 +599,31 @@ class Bot:
             if site:
                 return self._site_chosen(p, site.code)
             self.db.set_state(p.phone, "")
+        records_bills = p in self.roster.bill_recorders()
         if msg.kind in ("image", "document") and not msg.forwarded:
-            if BILL_WORDS.search(text):
+            if BILL_WORDS.search(text) and not DISPATCH_WORDS.search(text):
+                if not records_bills:
+                    return self._bills_go_to_accounts(p)
                 return self._bill_input(p, content)
             draft_bill = store.draft_bill_id(self.db, p.phone)
-            if draft_bill and not text and self._recent(store.load_bill(self.db, draft_bill).created_at, minutes=15):
+            if records_bills and draft_bill and not text and self._recent(store.load_bill(self.db, draft_bill).created_at, minutes=15):
                 return self._bill_input(p, content)  # the next page of the same bill
-            if store.open_challans(self.db) and not store.draft_slip_id(self.db, p.phone):
+            if records_bills and store.open_challans(self.db) and not store.draft_slip_id(self.db, p.phone):
                 return self._ask_photo_kind(p, content)
+            if not DISPATCH_WORDS.search(text) and not store.draft_slip_id(self.db, p.phone) and self._awaiting_dispatch():
+                return self._ask_photo_kind(p, content, choices=[("PH_DSP", "🚚 Dispatch list"), ("PH_REQ", "📋 Requirement")])
         if msg.kind == "text" and not msg.forwarded and "\n" in text and re.match(r"^\s*(bill|invoice|cash ?memo)\b", t):
-            return self._bill_input(p, content)  # a typed bill: "Bill 4521\nCement 50 bag 410 ..."
+            return self._bill_input(p, content) if records_bills else self._bills_go_to_accounts(p)
         if msg.kind == "text" and not msg.forwarded:
-            if re.fullmatch(r"(list|open|pending|items|requirements?)( pdf)?", t):
-                return self._open_list(p)
+            drafts = store.draft_dispatches(self.db, p.phone)
+            if drafts and only_vehicle(text):
+                return self._set_vehicle(p, drafts[-1], only_vehicle(text))
+            if self._common_command(p, text):
+                return
             if re.match(r"^(dispatch|dispatched|shipped|sent|loaded)\b", t) and approval.find_slip_number(t):
                 return self._dispatch_command(p, text)
             if re.match(r"^(edit|change|revise|withdraw)\b", t) and approval.find_slip_number(t):
                 return self._withdraw_slip(p, approval.find_slip_number(t))
-            if re.fullmatch(r"(slips|status)", t):
-                return self._slip_status(p)
-            if re.fullmatch(r"(stock|stok)", t):
-                return self._text(p, render.stock_text(store.stock_summary(self.db), self.roster))
             if self._edit_open_item(p, text):
                 return
         m = re.match(r"^\s*([a-z ]{3,20})\s*:\s*(.+)$", text, re.IGNORECASE | re.DOTALL)
@@ -467,6 +641,126 @@ class Bot:
             return self._group_requirement(p, content, forwarded=msg.forwarded)
         self._slip_input(p, text)
 
+    def _common_command(self, p: Person, text: str) -> bool:
+        """Commands every head-office person can send. True if handled."""
+        t = text.strip().lower()
+        m = re.fullmatch(r"(?:list|open|items|requirements?|pending list)(?:\s+(?:pdf|print))?(?:\s+(?:for\s+)?([a-z /]+?))?"
+                         r"(?:\s+(?:pdf|print))?", t)
+        if m or (t == "pending" and p.role in ("logistics", "office")):
+            site = self.roster.find_site(m.group(1)) if m and m.group(1) and m.group(1) not in ("all", "sites", "all sites") else None
+            if m and m.group(1) and m.group(1) not in ("all", "sites", "all sites") and site is None:
+                self._text(p, f"I don't know the site \"{m.group(1)}\". Sites: "
+                              + ", ".join(s.name for s in self.roster.sites) + ".")
+                return True
+            self._open_list(p, site.code if site else None)
+            return True
+        m = re.fullmatch(r"(?:records?|dashboard|find|search|trace|history)(?:\s+(.+))?", t)
+        if m:
+            self._send_records_link(p, (m.group(1) or "").strip())
+            return True
+        if re.fullmatch(r"(slips|indents)", t) or (t == "status" and p.role == "logistics"):
+            self._slip_status(p)
+            return True
+        if t in ("status", "progress", "kya chal raha hai"):
+            from .records import pipeline_text
+            self._text(p, pipeline_text(self.db, self.roster, clock.now()))
+            return True
+        if re.fullmatch(r"(stock|stok)", t):
+            self._text(p, render.stock_text(store.stock_summary(self.db), self.roster))
+            return True
+        if re.fullmatch(r"(report|summary|hisab|hisaab|spend)", t):
+            self._text(p, self._report())
+            return True
+        m = re.fullmatch(r"tally\s+(bl-?\s*\d+)\s+(\S+)", t)
+        if m and p in self.roster.bill_recorders():
+            bill = store.bill_by_ref(self.db, m.group(1))
+            if bill is None or bill.status != "RECORDED":
+                self._text(p, f"There's no recorded bill {m.group(1).upper()}.")
+            else:
+                self._set_tally(p, bill, text.split()[-1])
+            return True
+        return False
+
+    def _bills_go_to_accounts(self, p: Person) -> None:
+        names = " or ".join(x.name for x in self.roster.bill_recorders())
+        self._text(p, f"🧾 Shop bills and challans now go to *{names}*. Please hand the bill over (or forward this photo "
+                      f"to {names}); it is checked against the indent when recorded.")
+
+    def _awaiting_dispatch(self) -> bool:
+        return any(store.undispatched_lines(self.db, s.code) for s in self.roster.sites)
+
+    # ================================================================ office (Himani, Sowmya)
+
+    def _as_office(self, p: Person, msg: Incoming) -> None:
+        if not msg.forwarded:
+            self._flush_batch(p.phone)
+        state, _ = self.db.get_state(p.phone)
+        content = self._content(msg) if msg.kind != "text" else Content(msg.text, [], "text")
+        text = content.text.strip()
+        if state == "AWAIT_SITE":
+            site = self.roster.find_site(text.lower())
+            if site:
+                return self._site_chosen(p, site.code)
+            self.db.set_state(p.phone, "")
+        m = re.match(r"^\s*([a-z ]{3,20})\s*:\s*(.+)$", text, re.IGNORECASE | re.DOTALL)
+        site = self.roster.find_site(m.group(1)) if m else None
+        if msg.forwarded:
+            if site:  # "Kamorta: binding wire 25 kg" — the site named up front
+                body = Content(m.group(2), content.attachments, content.source, content.heard, content.saved_path)
+                return self._group_requirement(p, body, site.code, forwarded=True)
+            return self._group_requirement(p, content, forwarded=True)
+        if msg.kind in ("image", "document") and BILL_WORDS.search(text):
+            if p in self.roster.bill_recorders():
+                return self._bill_input(p, content)
+            return self._bills_go_to_accounts(p)
+        if msg.kind == "text":
+            if self._common_command(p, text) or self._edit_open_item(p, text):
+                return
+            if site:  # "Nicobar: cement 50 bag" — typed for a site, e.g. after a phone call
+                return self._group_requirement(p, Content(m.group(2), [], "text"), site.code, forwarded=False)
+            return self._text(p, render.help_text(p, self.roster))
+        # A photo or voice note sent directly (not forwarded): a requirement for a site.
+        self._group_requirement(p, content, forwarded=False)
+
+    # ================================================================ accounts (Krishna)
+
+    def _as_accounts(self, p: Person, msg: Incoming) -> None:
+        state, data = self.db.get_state(p.phone)
+        content = self._content(msg) if msg.kind != "text" else Content(msg.text, [], "text")
+        text = content.text.strip()
+        t = text.lower()
+        if state == "AWAIT_TALLY" and msg.kind != "text":
+            self.db.set_state(p.phone, "")
+        if state == "AWAIT_TALLY" and msg.kind == "text":
+            self.db.set_state(p.phone, "")
+            m = TALLY_RE.match(text)
+            bill = store.load_bill(self.db, data.get("bill_id", 0))
+            if m and re.search(r"\d", m.group(1)) and bill and not re.fullmatch(r"(skip|later|baad mein)", t):
+                return self._set_tally(p, bill, m.group(1))
+            if re.fullmatch(r"(skip|later|baad mein|no)", t):
+                return self._text(p, f"OK. Send *tally {bill.bill_ref if bill else 'BL-…'} <voucher no.>* when it's in Tally.")
+        if msg.kind in ("image", "document"):
+            return self._bill_input(p, content)  # accounts photographs bills; a second page joins the first
+        if msg.kind == "text" and "\n" in text and re.match(r"^\s*(bill|invoice|cash ?memo|challan)\b", t):
+            return self._bill_input(p, content)
+        if msg.kind == "text" and (self._common_command(p, text)):
+            return
+        if re.fullmatch(r"(pending|slips)", t):
+            return self._show_pending(p)
+        self._text(p, render.help_text(p, self.roster))
+
+    def _set_tally(self, p: Person, bill, voucher: str) -> None:
+        voucher = voucher.strip().upper()[:25]
+        clash = self.db.one("SELECT bill_ref FROM bills WHERE tally_ref = ? AND id != ? AND status = 'RECORDED'",
+                            (voucher, bill.id))
+        self.db.run("UPDATE bills SET tally_ref = ?, tally_at = ? WHERE id = ?", (voucher, clock.now_iso(), bill.id))
+        self.db.audit(p.phone, "bill_tally", bill.bill_ref, voucher=voucher, previous=bill.tally_ref)
+        enqueue(self.db, "bill", bill.id)
+        msg = f"📒 {bill.bill_ref} ({bill.vendor}) — Tally voucher *{voucher}* saved."
+        if clash:
+            msg += f"\n⚠️ The same voucher number is already on {clash['bill_ref']}. Please check."
+        self._text(p, msg)
+
     # ================================================================ forwarded from the group
 
     def _group_requirement(self, p: Person, content: Content, site_code: str | None = None, forwarded: bool = True) -> None:
@@ -483,6 +777,12 @@ class Bot:
         one summary follows when he stops forwarding, instead of a confirm tap per message."""
         batch = self._batch(p.phone)
         preview = (content.text.strip().splitlines() or [""])[0][:60] or {"voice": "(voice note)"}.get(content.source, "(photo)")
+        if p.role != "logistics" and re.search(r"\b(dispatch(?:ed)?|loaded|handed over|departed|shipped)\b", content.text,
+                                               re.IGNORECASE):
+            # Abbas's own dispatch posts in the group are not requirements; he sends dispatches to the bot himself.
+            batch["skipped"].append(f"{preview} (dispatch post)")
+            self.db.kv_set(f"batch:{p.phone}", json.dumps(batch))
+            return self._arm_flush(p.phone)
         parsed = self.parser.parse_requisition(content.text, site.name if site else "", store.known_item_keys(self.db),
                                                None, content.attachments)
         if not parsed.items:  # chat, reminders, "ok sir"
@@ -549,18 +849,39 @@ class Bot:
         if reqs and reqs[0].items:
             ref = reqs[0].items[0].ref
             lines += ["", f"To fix: *{ref} 60 {reqs[0].items[0].unit}* (change qty) · *remove {ref}*"]
-        if reqs or batch["skipped"]:
-            self._text(p, "\n".join(lines))
+        summary = "\n".join(lines)
+        if reqs:
+            # One message: what was logged, and the consolidated list ready to print.
+            ready = self._list_ready_line(p, reqs)
+            one_site = f"For one site send *list {self.roster.site_name(reqs[0].site_code).lower()}*."
+            body = f"{summary}\n\n{ready}\n{one_site}"
+            if len(body) > 1000:
+                self._text(p, summary)
+                body = f"{ready}\n{one_site}"
+            self._buttons(p, body, [("DOC:list:ALL", "🖨 Full list (A4)")], kind="list")
+            self._tell(self.roster.by_role("logistics"), ready, [("DOC:list:ALL", "📄 Full list"),
+                                                                  ("DOC:rec:", "🔗 Records")],
+                       skip=(p.phone,), kind="list")
+        elif batch["skipped"]:
+            self._text(p, summary)
         for token in batch["unassigned"]:
             stash = json.loads(self.db.kv_get(f"stash:{token}") or "{}")
             self._ask_site_for(p, token, stash.get("preview", ""))
-        # The site's own people see what was logged for them — the check on logistics.
+        # The site's own people see what was logged for them — the check on whoever forwarded it.
         for site_code, rs in by_site.items():
             items = "\n".join(f"{it.ref} {it.name} — {qty(it.qty)} {it.unit}" for r in rs for it in r.items)
             for e in self.roster.engineers_for(site_code):
                 self._notify(e, f"Requirements logged for {self.roster.site_name(site_code)}", lambda e=e, items=items: self._text(
                     e, f"ℹ️ {p.name} logged these requirements for {self.roster.site_name(site_code)} from the group:\n\n"
-                       f"{items}\n\nIf anything is wrong, tell him."))
+                       f"{items}\n\nIf anything is wrong, tell {p.name}."))
+
+    def _list_ready_line(self, p: Person, reqs) -> str:
+        pending = store.open_items(self.db)
+        per_site = " · ".join(f"{self.roster.site_name(s.code)} {n}" for s in self.roster.sites
+                              if (n := sum(1 for i in pending if i["site_code"] == s.code)))
+        new = sum(len(r.items) for r in reqs)
+        return (f"📋 *Consolidated list ready* — {render.n_items(len(pending))} pending ({per_site}), "
+                f"{new} new from {p.name}.")
 
     def _ask_site_for(self, p: Person, token: str, preview: str) -> None:
         if len(self.roster.sites) <= 3:
@@ -675,13 +996,19 @@ class Bot:
             return self._dispatch_report(p, content, site_code)
         self._group_requirement(p, content, site_code, forwarded=data["source"] == "group")
 
-    def _open_list(self, p: Person) -> None:
-        items = store.open_items(self.db)
-        self._text(p, render.open_list(items, self.roster))
+    def _open_list(self, p: Person, site_code: str | None = None) -> None:
+        items = [i for i in store.open_items(self.db) if site_code is None or i["site_code"] == site_code]
+        if p.role == "logistics":
+            self._text(p, render.open_list(items, self.roster, site_code))  # refs to dictate the plan from
+        elif items:
+            per_site = " · ".join(f"{self.roster.site_name(s.code)} {n}" for s in self.roster.sites
+                                  if (n := sum(1 for i in items if i["site_code"] == s.code)))
+            self._text(p, f"📋 *Pending: {render.n_items(len(items))}* — {per_site}." +
+                          ("" if site_code else f"\nFor one site send *list {self.roster.site_name(items[0]['site_code']).lower()}*."))
+        else:
+            self._text(p, "✅ No open requirements" + (f" for {self.roster.site_name(site_code)}." if site_code else "."))
         if items:
-            path = Path(self.s.pdf_dir) / "lists" / f"requirements-{clock.now().strftime('%Y%m%d-%H%M')}.pdf"
-            render_requirements_pdf(items, self.roster, path)
-            self._doc(p, str(path), "Open requirements by site — for the market")
+            self._send_list_pdf(p, site_code)
 
     def _slip_input(self, p: Person, text: str) -> None:
         draft_id = store.draft_slip_id(self.db, p.phone)
@@ -831,9 +1158,13 @@ class Bot:
             if item and item["by_logistics"]:
                 flags.append(Flag("ENTERED_BY_LOGISTICS", "Requirement was entered by logistics, not by the site engineer"))
             l["flags"] = json.dumps([f.to_dict() for f in flags], ensure_ascii=False)
-        # group lines by site so the list reads site by site
+        # One purchase indent per shop: lines are grouped by shop (in the order he named them), then by site,
+        # and numbered 1..n in that order so "3 nahi" points at what the approver sees.
         order = {s.code: i for i, s in enumerate(self.roster.sites)}
-        out.sort(key=lambda l: order.get(l["site_code"], 99))
+        shops: dict[str, int] = {}
+        for l in out:
+            shops.setdefault(l["vendor"].strip().lower(), len(shops))
+        out.sort(key=lambda l: (shops[l["vendor"].strip().lower()], order.get(l["site_code"], 99)))
         notes.sort(key=lambda l: order.get(l["site_code"], 99))
         return out, notes, problems
 
@@ -923,8 +1254,16 @@ class Bot:
         for a in approvers:
             self._send_approval_card(a, slip, str(path))
         self._tell_sites_about_notes(p, slip)
-        self._text(p, f"📤 *{slip.slip_no}* ({render.n_items(len(slip.lines))}, est. {inr(slip.total)}) sent to "
+        shops = render.n_word(len(slip.shops()), "indent")
+        self._text(p, f"📤 *{slip.slip_no}* ({render.n_items(len(slip.lines))}, {shops}, est. {inr(slip.total)}) sent to "
                       f"{', '.join(a.name for a in approvers)} for approval.")
+        flags = sum(len(l.flags) for l in slip.lines)
+        self._tell(self.roster.overseers(),
+                   f"⏳ *{slip.slip_no}* — {shops} ({render.n_items(len(slip.lines))}, est. {inr(slip.total)}) sent by "
+                   f"{p.name} to {', '.join(a.name for a in approvers)} for approval"
+                   + (f" · ⚠️ {flags} alert{'s' if flags != 1 else ''}" if flags else "") + ".",
+                   [(f"DOC:slip:{slip.id}", "📄 Purchase list"), (f"DOC:rec:{slip.slip_no}", "🔗 Records")],
+                   skip=tuple(a.phone for a in approvers) + (p.phone,))
 
     def _apply_notes(self, slip: Slip) -> None:
         """Not available: stays open with the reason. Already sent / not needed: closed with the reason."""
@@ -950,17 +1289,17 @@ class Bot:
         entity = f"slip:{slip.id}:{slip.version}"
 
         def send():
-            self._doc(a, pdf_path, f"{slip.slip_no} — for your approval", kind="approval", entity=entity)
+            # Two messages: the plan, shop by shop; then the buttons, with the printable PDF on the same message.
             self._text(a, (prefix + "\n\n" if prefix else "") + render.slip_text(slip, self.roster, "for your approval"),
                        kind="approval", entity=entity)
             self._buttons(a, render.approval_prompt(slip),
                           [(f"AP_YES:{slip.id}:{slip.version}", "✅ Approve all"),
                            (f"AP_NO:{slip.id}:{slip.version}", "❌ Reject"),
                            (f"AP_ASK:{slip.id}:{slip.version}", "❓ Ask logistics")],
-                          kind="approval", entity=entity)
+                          kind="approval", entity=entity, header_path=pdf_path if Path(pdf_path).is_file() else "")
 
-        self._notify(a, f"Purchase list {slip.slip_no} ({render.n_items(len(slip.lines))}, est. {inr(slip.total)}) "
-                        "is waiting for your approval", send)
+        self._notify(a, f"Purchase indents {slip.slip_no} ({render.n_word(len(slip.shops()), 'shop')}, "
+                        f"{render.n_items(len(slip.lines))}, est. {inr(slip.total)}) are waiting for your approval", send)
 
     def _withdraw_slip(self, p: Person, number: int) -> None:
         slip = store.slip_by_number(self.db, number)
@@ -1008,21 +1347,32 @@ class Bot:
     def _recent(self, iso: str, minutes: int) -> bool:
         return clock.now() - clock.parse(iso) <= timedelta(minutes=minutes)
 
-    def _ask_photo_kind(self, p: Person, content: Content) -> None:
+    def _ask_photo_kind(self, p: Person, content: Content, choices: list[tuple[str, str]] | None = None,
+                        question: str = "") -> None:
         mime = content.attachments[0][1] if content.attachments else "image/jpeg"
         self.db.set_state(p.phone, "PHOTO_KIND", {"path": content.saved_path, "mime": mime, "caption": content.text})
-        self._buttons(p, "📷 Is this a shop's bill, or a requirement list from a site?",
-                      [("PH_BILL", "🧾 Shop bill"), ("PH_REQ", "📋 Requirement list")], kind="photo")
+        choices = choices or [("PH_BILL", "🧾 Shop bill"), ("PH_REQ", "📋 Requirement list")]
+        if not question:
+            names = {"PH_BILL": "a shop's bill", "PH_REQ": "a requirement list from a site", "PH_DSP": "a dispatch list",
+                     "PH_SLIP": "the signed delivery slip"}
+            question = "📷 Is this " + ", or ".join(names[c] for c, _ in choices) + "?"
+        self._buttons(p, question, choices, kind="photo")
 
-    def _photo_kind_chosen(self, p: Person, is_bill: bool) -> None:
+    def _photo_kind_chosen(self, p: Person, action: str) -> None:
         state, data = self.db.get_state(p.phone)
         if state != "PHOTO_KIND" or not Path(data.get("path", "")).exists():
             return self._text(p, "I don't have that photo any more — please send it again.")
         self.db.set_state(p.phone, "")
         content = Content(data["caption"], [(Path(data["path"]).read_bytes(), data["mime"])], "image",
                           saved_path=data["path"])
-        if is_bill:
+        if action == "PH_BILL":
             return self._bill_input(p, content)
+        if action == "PH_DSP":
+            return self._dispatch_report(p, content)
+        if action == "PH_SLIP":
+            return self._signed_slip(p, content)
+        if p.role == "engineer":
+            return self._requisition_input(p, None, p.site, p, content=content)
         self._group_requirement(p, content, forwarded=False)
 
     def _bill_input(self, p: Person, content: Content) -> None:
@@ -1076,7 +1426,7 @@ class Bot:
                       entity=f"bill:{bill.id}")
 
     def _challan_for_bill(self, parsed, challans: list[Challan]) -> Challan | None:
-        """The challan most of the bill's lines belong to; else the only open challan of the shop named on it."""
+        """The indent most of the bill's lines belong to; else the only open indent of the shop named on it."""
         by_line = {l.id: c for c in challans for l in c.lines}
         votes: dict[int, int] = {}
         for bl in parsed.lines:
@@ -1094,7 +1444,7 @@ class Bot:
 
     def _bill_line_flags(self, bl, line, challan: Challan | None, claimed: dict[int, float]) -> list[Flag]:
         if line is None:
-            where = f"challan {challan.challan_no}" if challan else "any approved challan"
+            where = f"indent {challan.challan_no}" if challan else "any approved indent"
             return [Flag("NOT_APPROVED", f"Not on {where} — was not approved")]
         flags: list[Flag] = []
         already = store.billed_qty(self.db, line.id) + claimed.get(line.id, 0)
@@ -1115,7 +1465,7 @@ class Bot:
     def _bill_warnings(self, bill, challan: Challan | None) -> list[str]:
         out: list[str] = []
         if challan is None:
-            out.append("No approved challan matches this bill — this purchase was not approved")
+            out.append("No approved purchase indent matches this bill — this purchase was not approved")
         else:
             if bill.printed_vendor and not _same_shop(bill.printed_vendor, challan.vendor):
                 out.append(f"Bill is from \"{bill.printed_vendor}\" but {challan.challan_no} is for {challan.vendor}")
@@ -1160,23 +1510,38 @@ class Bot:
         challan = store.load_challan(self.db, challan.id) if challan else None
         self.db.audit(p.phone, "bill_recorded", bill.bill_ref, challan=bill.challan_no, total=bill.grand_total)
         enqueue(self.db, "bill", bill.id)
-        text = render.bill_text(bill, challan, self._bill_warnings(bill, challan), self.roster, recorded_by=p.name)
-        office = self.roster.by_role("approver", "accounts")
-        for o in office:
-            def send(o=o):
-                self._text(o, text, kind="bill", entity=f"bill:{bill.id}")
-                for i, m in enumerate(bill.media, start=1):
-                    if Path(m).exists():
-                        page = f" (page {i})" if len(bill.media) > 1 else ""
-                        self._doc(o, m, f"{bill.bill_ref} · {bill.vendor or 'shop'} bill{page}")
-            self._notify(o, f"Shop bill {bill.bill_ref} recorded by {p.name}", send)
-        msg = f"✅ *{bill.bill_ref}* recorded and sent to {', '.join(o.name for o in office) or 'the office'}."
+        warnings = self._bill_warnings(bill, challan)
+        n_flags = sum(len(l.flags) for l in bill.lines) + len([w for w in warnings if not w.startswith("Couldn't read")])
+        total = inr(bill.grand_total or bill.lines_total + bill.tax_total)
+        against = f"indent {challan.challan_no}" if challan else "no indent"
+        buttons = [(f"DOC:bill:{bill.id}", "📄 Bill photo"), (f"DOC:rec:{bill.bill_ref}", "🔗 Records")]
+        problems = f"{n_flags} problem{'s' if n_flags != 1 else ''}"
+        if n_flags:
+            # A mismatch is something to decide on: the approver and logistics see the full check; the people
+            # watching the process get one line.
+            text = render.bill_text(bill, challan, warnings, self.roster, recorded_by=p.name)
+            deciders = self.roster.by_role("approver", "logistics")
+            self._tell(deciders, f"⚠️ *Bill {bill.bill_ref} has {problems}*\n\n{text}", buttons,
+                       skip=(p.phone,), kind="bill", entity=f"bill:{bill.id}")
+            self._tell(self.roster.overseers(), f"⚠️ Purchase records updated: *{bill.bill_ref}* {bill.vendor} {total} "
+                                                f"against {against} has {problems} — sent to "
+                                                f"{', '.join(x.name for x in deciders)}.", buttons,
+                       skip=(p.phone,) + tuple(x.phone for x in deciders), kind="bill", entity=f"bill:{bill.id}")
+        else:
+            self._tell(self.roster.overseers(), f"🧾 Purchase records updated: *{bill.bill_ref}* {bill.vendor} {total} "
+                                                f"matches {against} ✅ (recorded by {p.name})", buttons,
+                       skip=(p.phone,), kind="bill", entity=f"bill:{bill.id}")
+        msg = f"✅ *{bill.bill_ref}* recorded ({bill.vendor}, {total}, {against})."
+        if n_flags:
+            msg += f"\n⚠️ {n_flags} problem{'s' if n_flags != 1 else ''} sent to " + \
+                   ", ".join(x.name for x in self.roster.by_role("approver", "logistics")) + "."
         if challan and challan.status == PART_BILLED:
             open_ = [l for l in challan.lines if store.billed_qty(self.db, l.id) < l.qty - 1e-9]
             msg += f"\n\nStill open on {challan.challan_no}: " + ", ".join(f"{l.name} {qty(l.qty)} {l.unit}" for l in open_)
-        if challan:
-            msg += f"\n\nWhen loaded, send *dispatch {challan.slip_no} <site> <vessel/vehicle>*."
-        self._text(p, msg)
+        if p.role == "accounts":
+            msg += "\n\n📒 When it's entered in Tally, reply to this message with the voucher number."
+            self.db.set_state(p.phone, "AWAIT_TALLY", {"bill_id": bill.id})
+        self._text(p, msg, kind="bill_recorded", entity=f"bill:{bill.id}")
 
     # ================================================================ approver
 
@@ -1206,6 +1571,9 @@ class Bot:
             return self._show_pending(p)
         if re.fullmatch(r"(report|summary|hisab|hisaab|spend)", t):
             return self._text(p, self._report())
+        if not voice and re.fullmatch(r"(status|progress|stock|list|records?|dashboard|(?:find|search|records?) .+)", t):
+            if self._common_command(p, text):
+                return
         number = approval.find_slip_number(text)
         if number is not None:
             slip = store.slip_by_number(self.db, number)
@@ -1313,14 +1681,14 @@ class Bot:
         self._announce_decision(p, slip, str(path), challans)
 
     def _make_challans(self, slip: Slip) -> list[Challan]:
-        """One signed challan per shop, listing only that shop's approved items."""
+        """One signed purchase indent per shop, listing only that shop's approved items."""
         groups: dict[str, list] = {}
         for l in slip.lines:
             if l.status == "APPROVED":
                 groups.setdefault(l.vendor.strip().lower(), []).append(l)
         now = clock.now()
         valid_until = (now + timedelta(days=self.s.challan_valid_days)).isoformat(timespec="seconds")
-        buyer = ", ".join(x.name for x in self.roster.by_role("logistics"))
+        buyer = self._buyer_names()
         out: list[Challan] = []
         for n, lines in enumerate(groups.values(), start=1):
             no = f"{slip.slip_no}-{n}"
@@ -1338,7 +1706,7 @@ class Bot:
             render_challan_pdf(ch, self.roster, path, verify_url=self.verify_url(ch), buyer=buyer)
             self.db.run("UPDATE challans SET pdf_path = ? WHERE id = ?", (str(path), cid))
             if self.gsync:
-                enqueue(self.db, "file", f"{path}|Challans/{now.strftime('%Y')}/{now.strftime('%m-%B')}")
+                enqueue(self.db, "file", f"{path}|Indents/{now.strftime('%Y')}/{now.strftime('%m-%B')}")
             out.append(store.load_challan(self.db, cid))
         return out
 
@@ -1370,8 +1738,9 @@ class Bot:
             "approved_total": round(sum(l.amount for l in slip.lines if l.status == "APPROVED"), 2),
         }
 
-    def verify_url(self, doc: Slip | Challan) -> str:
-        number = doc.challan_no if isinstance(doc, Challan) else doc.slip_no
+    def verify_url(self, doc: Slip | Challan | Dispatch) -> str:
+        number = (doc.challan_no if isinstance(doc, Challan) else
+                  doc.dispatch_no if isinstance(doc, Dispatch) else doc.slip_no)
         return f"{self.s.public_base_url.rstrip('/')}/verify/{number}?c={doc.verify_code}"
 
     def _close_finished_requisitions(self, slip: Slip) -> None:
@@ -1386,6 +1755,7 @@ class Bot:
             enqueue(self.db, "req", rid)
 
     def _announce_decision(self, p: Person, slip: Slip, pdf_path: str, challans: list[Challan] | None = None) -> None:
+        """Short updates with buttons; the signed list and the indents (one PDF, a shop per page) come on tap."""
         challans = challans or []
         rejected = [l for l in slip.lines if l.status == "REJECTED"]
         est = f" — est. {inr(slip.approved_total)}" if slip.approved_total else ""
@@ -1395,35 +1765,46 @@ class Bot:
             headline = f"🟡 *{slip.slip_no} PARTLY APPROVED* by {p.name}{est}"
         else:
             headline = f"✅ *{slip.slip_no} APPROVED* by {p.name}{est}"
-        detail = headline
-        if slip.decision_text and "(button)" not in slip.decision_text:
-            detail += f"\nReply: \"{slip.decision_text}\""
-        if rejected and slip.status == PARTIAL:
-            detail += "\n\nNot approved — do *not* buy:\n" + "\n".join(f"❌ {l.line_no}. {l.name} ({l.vendor})" for l in rejected)
-        if slip.verify_code:
-            detail += f"\n\nVerification code: *{slip.verify_code}*"
-        caption = f"{slip.slip_no} — {slip.status.lower()}" + (f" · code {slip.verify_code}" if slip.verify_code else "")
+        n_ind = render.n_word(len(challans), "purchase indent")
+        indents_btn = (f"DOC:ind:{slip.id}", f"🖨 Indents ({len(challans)})")
+        list_btn = (f"DOC:slip:{slip.id}", "📄 Signed list" if slip.verify_code else "📄 List")
+        rec_btn = (f"DOC:rec:{slip.slip_no}", "🔗 Records")
+        dont_buy = ("\n\nNot approved — do *not* buy:\n" + "\n".join(f"❌ {l.line_no}. {l.name} ({l.vendor})" for l in rejected)
+                    if rejected and slip.status == PARTIAL else "")
+        reply = (f"\nReply: \"{slip.decision_text}\"" if slip.decision_text and "(button)" not in slip.decision_text else "")
+        printers = [x for x in self.roster.printers() if x.phone != p.phone]
+
+        if challans:
+            who_prints = " / ".join(x.name for x in printers) or "the office"
+            self._buttons(p, f"Done. {headline}\n{n_ind.capitalize()} issued; {who_prints} will print "
+                          f"{'it' if len(challans) == 1 else 'them'}.",
+                          [list_btn, indents_btn], kind="decision")
+        else:
+            self._buttons(p, f"Done. {headline}\nLogistics has been told.", [list_btn], kind="decision")
+
         shops = "\n".join(f"🏪 *{c.challan_no}* {c.vendor} — {render.n_items(len(c.lines))}" for c in challans)
-
-        self._text(p, f"Done. {headline}\n" + ("Signed challans have gone to logistics, one per shop." if challans
-                                                 else "Logistics has been told."))
-        self._doc(p, pdf_path, caption)
-        for l in self.roster.by_role("logistics"):
-            msg = detail
-            if challans:
-                msg += (f"\n\n*Challans* (show each at its shop):\n{shops}\n\nBuy only what is on each challan. "
-                        "After buying, send a 📷 *photo of the shop's bill* — I'll check it against the challan. "
-                        f"When loaded, send *dispatch {slip.slip_no} <site> <vessel/vehicle>*.")
-
-            def send(l=l, msg=msg):
-                self._text(l, msg, kind="decision", entity=f"slip:{slip.id}:{slip.version}")
-                self._doc(l, pdf_path, caption)
-                for c in challans:
-                    self._doc(l, c.pdf_path or "", f"{c.challan_no} · {c.vendor} — show this at the shop")
-            self._notify(l, f"{slip.slip_no} was {slip.status.lower()}", send)
-        for o in self.roster.by_role(*READERS) + [a for a in self.roster.by_role("approver") if a.phone != p.phone]:
-            self._notify(o, f"{slip.slip_no} was {slip.status.lower()}", lambda o=o: (
-                self._text(o, detail), self._doc(o, pdf_path, caption)))
+        code = f"\nVerification code: *{slip.verify_code}*" if slip.verify_code else ""
+        to_logistics = headline + reply + dont_buy + code
+        if challans:
+            to_logistics += (f"\n\n*Purchase indents* (one per shop):\n{shops}\n\n"
+                             f"Buy only what is on each indent. Hand the shops' bills to "
+                             f"{' / '.join(x.name for x in self.roster.bill_recorders())}.")
+        self._tell(self.roster.by_role("logistics"), to_logistics, [indents_btn, list_btn] if challans else [list_btn],
+                   kind="decision", entity=f"slip:{slip.id}:{slip.version}")
+        done = {p.phone} | {x.phone for x in self.roster.by_role("logistics")}
+        if challans:
+            collect = " or ".join(x.name for x in self.roster.buyers()) or "logistics"
+            self._tell(printers, f"🖨 {headline}\n{n_ind.capitalize()} ready to print (one shop per page). "
+                                 f"{collect} will collect {'it' if len(challans) == 1 else 'them'}." + dont_buy,
+                       [indents_btn, list_btn], skip=tuple(done), kind="decision")
+            done |= {x.phone for x in printers}
+            buyers = [x for x in self.roster.by_role("buyer")]
+            self._tell(buyers, f"🖨 {headline}\n{n_ind.capitalize()} {'is' if len(challans) == 1 else 'are'} being printed "
+                               "at the office for you to collect.\n" + shops, [indents_btn], skip=tuple(done), kind="decision")
+            done |= {x.phone for x in buyers}
+        others = self.roster.overseers() + self.roster.by_role(*READERS) + self.roster.by_role("approver")
+        self._tell(others, headline + (f" · {n_ind}" if challans else "") + dont_buy,
+                   [list_btn, indents_btn, rec_btn] if challans else [list_btn, rec_btn], skip=tuple(done), kind="decision")
         for site in slip.sites():
             lines = slip.lines_for_site(site)
             ok = [l for l in lines if l.status == "APPROVED"]
@@ -1451,7 +1832,7 @@ class Bot:
         self._text(p, sent)
 
     def _show_pending(self, p: Person) -> None:
-        if p.role in ("approver", *READERS):
+        if p.role in ("approver", "observer", "accounts", "buyer"):
             pending = store.pending_slips(self.db)
             if not pending:
                 return self._text(p, "✅ Nothing is waiting for approval.")
@@ -1460,6 +1841,8 @@ class Bot:
             for s in pending:
                 self._send_approval_card(p, s, s.pdf_path or "")
             return
+        if p.role == "office":
+            return self._open_list(p)
         if p.role == "logistics":
             draft_id = store.draft_slip_id(self.db, p.phone)
             if draft_id:
@@ -1475,26 +1858,26 @@ class Bot:
 
     def _as_observer(self, p: Person, msg: Incoming) -> None:
         t = msg.text.strip().lower()
-        if re.fullmatch(r"(report|summary|hisab|hisaab|spend)", t):
-            return self._text(p, self._report())
+        if msg.kind == "text" and p.role != "buyer" and self._common_command(p, msg.text):
+            return
         if re.fullmatch(r"(pending|slips)", t):
             return self._show_pending(p)
-        if t == "stock":
-            return self._text(p, render.stock_text(store.stock_summary(self.db), self.roster))
         self._text(p, render.help_text(p, self.roster))
 
-    # ================================================================ dispatch & delivery
+    # ================================================================ dispatch & delivery slips
 
     def _dispatch_command(self, p: Person, text: str) -> None:
-        """'dispatch PS-42 Nicobar MV Campbell Bay': send a slip's approved lines."""
+        """'dispatch PS-42 Nicobar MV Campbell Bay AN01F3868': a draft delivery slip of a list's approved lines."""
         number = approval.find_slip_number(text)
         if number is None:
-            return self._text(p, "Which slip? e.g. *dispatch PS-42 Nicobar MV Campbell Bay* — or just forward your "
+            return self._text(p, "Which list? e.g. *dispatch PS-42 Nicobar MV Campbell Bay AN01F3868* — or send your "
                                  "dispatch photo with its caption.")
         slip = store.slip_by_number(self.db, number)
         if slip is None or slip.status not in (APPROVED, PARTIAL):
-            return self._text(p, f"PS-{number:04d} is not an approved slip.")
+            return self._text(p, f"PS-{number:04d} is not an approved list.")
         rest = re.sub(r"^\s*\w+\s*", "", approval.strip_slip_ref(text))
+        vno = vehicle_no(rest)
+        rest = VEHICLE_RE.sub(" ", rest).strip() if vno else rest
         words = rest.split()
         site = self.roster.find_site(words[0]) if words else None
         carrier = " ".join(words[1:] if site else words)
@@ -1503,14 +1886,12 @@ class Bot:
             lines = store.undispatched_lines(self.db, sc, slip.id)
             if lines:
                 items = [ParsedDispatchItem(l["name"], l["item_key"], l["qty"], l["unit"], l["id"]) for l in lines]
-                made.append(self._create_dispatch(p, sc, carrier, "", text, items, ""))
+                made.append(self._create_dispatch(p, sc, carrier, "", text, items, "", vno))
         if not made:
             return self._text(p, f"Nothing left to dispatch on {slip.slip_no}" + (f" for {site.name}" if site else "") + ".")
-        names = ", ".join(f"{d.dispatch_no} → {self.roster.site_name(d.site_code)}" for d in made)
-        self._text(p, f"🚚 {slip.slip_no} dispatched: {names}. The site will confirm delivery.")
 
     def _dispatch_report(self, p: Person, content: Content, site_code: str | None = None) -> None:
-        """Abbas's usual report: photo of the handwritten list (or parcel/bus) + caption with carrier."""
+        """His usual report: photo of the handwritten list (or parcel/vehicle) + caption with carrier and vehicle."""
         site = self.roster.site(site_code) if site_code else self.roster.find_site_in_text(content.text)
         if site is None:
             return self._ask_site(p, "dispatch", content, "Which site is this dispatch for?")
@@ -1525,50 +1906,149 @@ class Bot:
             if it.slip_line_id not in valid or it.slip_line_id in used:
                 it.slip_line_id = 0
             used.add(it.slip_line_id)
-        d = self._create_dispatch(p, site.code, parsed.carrier, parsed.note, content.text, parsed.items, content.saved_path)
-        on_slip = [i for i in d.items if i.slip_line_id]
-        summary = (f"🚚 Logged *{d.dispatch_no}* → {self.roster.site_name(site.code)}: {len(d.items)} item(s)"
-                   + (f" via {d.carrier}" if d.carrier else "") + ".")
-        if on_slip:
-            summary += f"\n{len(on_slip)} matched to approved slips ({', '.join(sorted({i.slip_no for i in on_slip}))})."
-        if parsed.unclear:
-            summary += "\n❓ Couldn't read: " + "; ".join(parsed.unclear[:5])
-        people = ", ".join(e.name for e in self.roster.engineers_for(site.code)) or "the site"
-        self._text(p, summary + f"\n{people} will confirm what arrives.")
+        vno = vehicle_no(content.text) or vehicle_no(parsed.carrier)
+        self._create_dispatch(p, site.code, parsed.carrier, parsed.note, content.text, parsed.items, content.saved_path,
+                              vno, unclear=parsed.unclear)
 
     def _create_dispatch(self, p: Person, site_code: str, carrier: str, note: str, raw: str,
-                         items: list[ParsedDispatchItem], media: str):
+                         items: list[ParsedDispatchItem], media: str, vehicle: str = "",
+                         unclear: list[str] | None = None) -> Dispatch:
+        """A draft delivery slip, checked against the approved indents and the recorded bills. Nothing is sent to
+        the site until logistics taps Issue."""
         now = clock.now_iso()
         with self.db.transaction():
-            no = f"DSP-{self.db.next_counter('dispatch'):04d}"
+            # A new draft for the same site replaces an earlier one that was never issued.
+            self.db.run("UPDATE dispatches SET status = 'CANCELLED' WHERE created_by = ? AND site_code = ? AND status = 'DRAFT'",
+                        (p.phone, site_code))
             did = self.db.run(
-                "INSERT INTO dispatches(dispatch_no, site_code, carrier, note, raw_text, media_link, created_by, created_at) "
-                "VALUES (?,?,?,?,?,?,?,?)", (no, site_code, carrier, note, raw, media, p.phone, now))
+                "INSERT INTO dispatches(dispatch_no, site_code, carrier, note, raw_text, media_link, created_by, created_at, "
+                "status, vehicle_no) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (None, site_code, carrier, note, raw, media, p.phone, now, DISPATCH_DRAFT, vehicle))
             for n, it in enumerate(items, start=1):
+                unit = norm_unit(it.unit)
+                flags = self._dispatch_flags(it.slip_line_id, it.qty, unit, it.stock_item)
                 self.db.run(
-                    "INSERT INTO dispatch_items(dispatch_id, line_no, name, item_key, qty, unit, slip_line_id, stock_item) "
-                    "VALUES (?,?,?,?,?,?,?,?)",
-                    (did, n, it.name, it.item_key or norm_key(it.name), it.qty, norm_unit(it.unit),
-                     it.slip_line_id or None, int(it.stock_item)))
-                if it.slip_line_id:
-                    self.db.run("UPDATE slip_lines SET dispatched_at = ?, dispatch_note = ? WHERE id = ?",
-                                (now, carrier, it.slip_line_id))
+                    "INSERT INTO dispatch_items(dispatch_id, line_no, name, item_key, qty, unit, slip_line_id, stock_item, flags) "
+                    "VALUES (?,?,?,?,?,?,?,?,?)",
+                    (did, n, it.name, it.item_key or norm_key(it.name), it.qty, unit, it.slip_line_id or None,
+                     int(it.stock_item), json.dumps([f.to_dict() for f in flags], ensure_ascii=False)))
         d = store.load_dispatch(self.db, did)
-        self.db.audit(p.phone, "dispatch", no, site=site_code, carrier=carrier, items=len(items))
-        enqueue(self.db, "dispatch", did)
-        if media and self.gsync:
-            enqueue(self.db, "file", f"{media}|Dispatches/{clock.now().strftime('%Y-%m')}")
-        self._send_receipt_card(d)
+        self.db.audit(p.phone, "dispatch_draft", f"dsp:{did}", site=site_code, carrier=carrier, vehicle=vehicle,
+                      items=len(items), flags=sum(len(i.flags) for i in d.items))
+        self._show_dispatch_draft(p, d, unclear or [])
         return d
 
-    def _send_receipt_card(self, d, to: list[Person] | None = None) -> None:
+    def _dispatch_flags(self, slip_line_id: int | None, q: float, unit: str, stock_item: bool) -> list[Flag]:
+        """What the delivery slip says about each item: is it on an approved indent, and has the shop billed it."""
+        if not slip_line_id:
+            return [Flag("NOT_PURCHASED", "Not on any approved indent")] if stock_item else []
+        line = self.db.one("SELECT sl.qty, sl.unit, c.challan_no FROM slip_lines sl LEFT JOIN challans c "
+                           "ON c.id = sl.challan_id WHERE sl.id = ?", (slip_line_id,))
+        flags: list[Flag] = []
+        same_unit = norm_unit(line["unit"]) == unit
+        if same_unit and q > line["qty"] + 1e-9:
+            flags.append(Flag("QTY_OVER", f"Sending {qty(q)} {unit}; indent approved {qty(line['qty'])}"))
+        billed = store.billed_qty(self.db, slip_line_id)
+        if billed <= 0:
+            flags.append(Flag("NOT_BILLED", f"No shop bill recorded yet for indent {line['challan_no'] or '-'}"))
+        elif same_unit and q > billed + 1e-9:
+            flags.append(Flag("OVER_BILL", f"Sending {qty(q)} {unit}; only {qty(billed)} billed so far"))
+        return flags
+
+    def _show_dispatch_draft(self, p: Person, d: Dispatch, unclear: list[str] | None = None) -> None:
+        body = render.dispatch_draft(d, self.roster)
+        if unclear:
+            body += "\n\n❓ Couldn't read: " + "; ".join(unclear[:5])
+        self._text(p, body, kind="dispatch", entity=f"dsp:{d.id}")
+        site = ", ".join(e.name for e in self.roster.engineers_for(d.site_code)) or "the site"
+        copies = ", ".join(dict.fromkeys(x.name for x in self.roster.bill_recorders() + self.roster.overseers()
+                                         if x.phone != p.phone))
+        hint = "" if d.vehicle_no else "\n🚛 No vehicle number yet — send it (e.g. *AN01F3868*), or issue without it."
+        self._buttons(p, f"Issue this delivery slip? It goes to {site}" + (f"; {copies} get a copy" if copies else "")
+                      + f".{hint}",
+                      [(f"DS_OK:{d.id}", "✅ Issue slip"), (f"DS_X:{d.id}", "🗑 Discard")], kind="dispatch",
+                      entity=f"dsp:{d.id}")
+
+    def _set_vehicle(self, p: Person, d: Dispatch, vno: str) -> None:
+        self.db.run("UPDATE dispatches SET vehicle_no = ? WHERE id = ?", (vno, d.id))
+        self.db.audit(p.phone, "dispatch_vehicle", f"dsp:{d.id}", vehicle=vno)
+        self._show_dispatch_draft(p, store.load_dispatch(self.db, d.id))
+
+    def _dispatch_button(self, p: Person, action: str, dispatch_id: int) -> None:
+        d = store.load_dispatch(self.db, dispatch_id)
+        if d is None or d.created_by != p.phone:
+            return self._text(p, "That delivery slip isn't yours.")
+        if d.status != DISPATCH_DRAFT:
+            return self._text(p, f"{d.dispatch_no or 'That draft'} is already {d.status.lower()}.")
+        if action == "DS_X":
+            self.db.run("UPDATE dispatches SET status = 'CANCELLED' WHERE id = ?", (d.id,))
+            self.db.audit(p.phone, "dispatch_discard", f"dsp:{d.id}")
+            return self._text(p, "🗑 Draft delivery slip discarded. Send the dispatch details again when ready.")
+        self._issue_dispatch(p, d)
+
+    def _issue_dispatch(self, p: Person, d: Dispatch) -> None:
+        now = clock.now_iso()
+        with self.db.transaction():
+            # Numbered only when issued, so the series has no gaps from discarded drafts.
+            no = f"DS-{self.db.next_counter('dispatch'):04d}"
+            self.db.run("UPDATE dispatches SET dispatch_no = ?, status = ?, issued_at = ? WHERE id = ?",
+                        (no, IN_TRANSIT, now, d.id))
+            for it in d.items:
+                if it.slip_line_id:
+                    self.db.run("UPDATE slip_lines SET dispatched_at = ?, dispatch_note = ? WHERE id = ?",
+                                (now, d.carrier or d.vehicle_no, it.slip_line_id))
+        d = store.load_dispatch(self.db, d.id)
+        sig = self.signer.sign(canonical(self.dispatch_payload(d)))
+        self.db.run("UPDATE dispatches SET signature = ?, verify_code = ? WHERE id = ?", (sig, verify_code(sig), d.id))
+        d = store.load_dispatch(self.db, d.id)
+        path = Path(self.s.pdf_dir) / "delivery" / f"{d.dispatch_no}.pdf"
+        render_delivery_slip_pdf(d, self.roster, path, verify_url=self.verify_url(d))
+        self.db.run("UPDATE dispatches SET pdf_path = ? WHERE id = ?", (str(path), d.id))
+        d = store.load_dispatch(self.db, d.id)
+        self.db.audit(p.phone, "dispatch", d.dispatch_no, site=d.site_code, carrier=d.carrier, vehicle=d.vehicle_no,
+                      items=len(d.items), flags=[f"{i.line_no}:{f.code}" for i in d.items for f in i.flags])
+        enqueue(self.db, "dispatch", d.id)
+        if self.gsync:
+            month = clock.now().strftime("%Y-%m")
+            enqueue(self.db, "file", f"{path}|Delivery Slips/{month}")
+            media = self.db.one("SELECT media_link FROM dispatches WHERE id = ?", (d.id,))["media_link"]
+            if media and not media.startswith("http"):
+                enqueue(self.db, "file", f"{media}|Dispatches/{month}")
+        self._send_receipt_card(d)
+        site = self.roster.site_name(d.site_code)
+        flags = len(d.flagged)
+        head = (f"🚚 *Delivery slip {d.dispatch_no}* → {site} · {render.n_items(len(d.items))}"
+                + (f" · vehicle {d.vehicle_no}" if d.vehicle_no else "") + (f" · via {d.carrier}" if d.carrier else ""))
+        warn = f"\n⚠️ {flags} item{'s' if flags != 1 else ''} not matched to a recorded bill/indent — see the slip." if flags else ""
+        ds_btn = (f"DOC:ds:{d.id}", "📄 Delivery slip")
+        self._tell(self.roster.bill_recorders() + self.roster.overseers(), f"{head}\nSent by {p.name}.{warn}",
+                   [ds_btn, (f"DOC:rec:{d.dispatch_no}", "🔗 Records")], skip=(p.phone,), kind="dispatch")
+        self._buttons(p, f"✅ *{d.dispatch_no}* issued → {site}. Print two copies: one travels with the goods for "
+                         f"{', '.join(e.name for e in self.roster.engineers_for(d.site_code)) or 'the site'} to tick and "
+                         "sign.", [ds_btn], kind="dispatch")
+
+    def dispatch_payload(self, d: Dispatch) -> dict:
+        return {
+            "company": self.roster.company.name,
+            "dispatch_no": d.dispatch_no,
+            "site": d.site_code,
+            "vehicle": d.vehicle_no,
+            "carrier": d.carrier,
+            "issued_by": d.created_by,
+            "issued_at": d.issued_at,
+            "lines": [{"n": i.line_no, "item": i.name, "qty": i.qty, "unit": i.unit, "indent": i.indent_no or ""}
+                      for i in d.items],
+        }
+
+    def _send_receipt_card(self, d: Dispatch, to: list[Person] | None = None) -> None:
         entity = f"dsp:{d.id}"
+        buttons = ([(f"DOC:ds:{d.id}", "📄 Delivery slip")] if d.pdf_path else []) + \
+                  [(f"GR_ALL:{d.id}", "✅ All received"), (f"GR_SHORT:{d.id}", "⚠️ Short/damaged")]
         for e in to if to is not None else self.roster.engineers_for(d.site_code):
             def send(e=e):
                 self._text(e, render.dispatch_text(d, self.roster), kind="grn", entity=entity)
-                self._buttons(e, f"{d.dispatch_no}: did everything arrive?",
-                              [(f"GR_ALL:{d.id}", "✅ All received"), (f"GR_SHORT:{d.id}", "⚠️ Short/damaged")],
-                              kind="grn", entity=entity)
+                self._buttons(e, f"{d.dispatch_no}: did everything arrive? Best: tick and sign the printed slip and "
+                                 "send me a 📷 photo of it.", buttons, kind="grn", entity=entity)
             self._notify(e, f"Material dispatched to your site ({d.dispatch_no})", send)
 
     def _deliveries_due(self, p: Person, quiet: bool = False) -> None:
@@ -1584,11 +2064,134 @@ class Bot:
             listing = "\n".join(f"• {l['name']} — {qty(l['qty'])} {l['unit']} ({l['slip_no']})" for l in waiting[:15])
             self._text(p, f"🧾 Approved but not dispatched yet:\n{listing}")
 
+    # ---- the signed delivery slip coming back from site ----
+
+    def _slip_candidates(self, p: Person) -> list[Dispatch]:
+        since = (clock.now() - timedelta(days=14)).isoformat(timespec="seconds")
+        return store.open_dispatches(self.db, p.site) + store.unsigned_receipts(self.db, p.site, since)
+
+    def _engineer_photo(self, p: Person, content: Content) -> None:
+        if RECEIPT_WORDS.search(content.text or ""):
+            return self._signed_slip(p, content)
+        self._ask_photo_kind(p, content, choices=[("PH_SLIP", "📦 Signed slip"), ("PH_REQ", "📋 New requirement")],
+                             question="📷 Is this the signed delivery slip, or a new requirement list?")
+
+    def _signed_slip(self, p: Person, content: Content) -> None:
+        cands = self._slip_candidates(p)
+        if not cands:
+            return self._text(p, "There's no delivery slip waiting for your site, so I didn't use that photo. "
+                                 "To send a requirement list, send the photo again.")
+        listing = [{"dispatch_no": d.dispatch_no, "lines": [{"line_no": i.line_no, "name": i.name, "qty": i.qty,
+                                                             "unit": i.unit} for i in d.items]} for d in cands]
+        try:
+            parsed = self.parser.parse_signed_slip(content.attachments, listing)
+        except ParseError as e:
+            log.warning("Could not read signed slip from %s: %s", p.name, e)
+            parsed = None
+        said = re.search(r"\bDSP?-?\s*(\d+)\b", (parsed.dispatch_no if parsed and parsed.dispatch_no else "") + " " +
+                         (content.text or ""), re.IGNORECASE)
+        d = next((x for x in cands if said and x.dispatch_no and int(re.sub(r"\D", "", x.dispatch_no)) == int(said.group(1))),
+                 None) or (cands[0] if len(cands) == 1 else None)
+        if d is None:
+            mime = content.attachments[0][1] if content.attachments else "image/jpeg"
+            self.db.set_state(p.phone, "SIGNED_PICK", {"path": content.saved_path, "mime": mime,
+                                                       "parsed": _parsed_dict(parsed)})
+            return self._buttons(p, "📷 Which delivery slip is this?",
+                                 [(f"DS_PICK:{x.id}", x.dispatch_no) for x in cands[:3]], kind="grn")
+        self._attach_signed(p, d, content.saved_path)
+        self._signed_result(p, store.load_dispatch(self.db, d.id), _parsed_dict(parsed))
+
+    def _attach_signed(self, p: Person, d: Dispatch, path: str) -> None:
+        if not path:
+            return
+        media = d.signed_media + [path]
+        self.db.run("UPDATE dispatches SET signed_media = ? WHERE id = ?", (json.dumps(media), d.id))
+        self.db.audit(p.phone, "delivery_slip_signed_copy", d.dispatch_no, photo=path)
+        enqueue(self.db, "dispatch", d.id)
+        if self.gsync:
+            enqueue(self.db, "file", f"{path}|Delivery Slips/Signed/{clock.now().strftime('%Y-%m')}")
+
+    def _signed_result(self, p: Person, d: Dispatch, parsed: dict | None) -> None:
+        read = {int(k): v for k, v in (parsed or {}).get("lines", {}).items()}
+        if d.status == "RECEIVED":
+            diffs = [f"{i.line_no}. {i.name}: slip shows {qty(read[i.line_no]['qty'])}, recorded {qty(i.received_qty or 0)} {i.unit}"
+                     for i in d.items if i.line_no in read and abs(read[i.line_no]["qty"] - (i.received_qty or 0)) > 1e-9]
+            msg = f"📎 Signed copy of *{d.dispatch_no}* saved with the records. Thank you."
+            if diffs:
+                alert = (f"⚠️ *{d.dispatch_no}* ({self.roster.site_name(d.site_code)}): the signed slip differs from the "
+                         f"receipt {p.name} confirmed:\n" + "\n".join(diffs))
+                self._tell(self.roster.by_role("logistics") + self.roster.overseers(), alert,
+                           [(f"DOC:sds:{d.id}", "📄 Signed slip")], kind="grn")
+                msg += "\n\n⚠️ The slip shows different quantities from what you confirmed:\n" + "\n".join(diffs) + \
+                       "\nLogistics has been told."
+            return self._text(p, msg)
+        if not read:
+            why = (parsed or {}).get("unclear") or []
+            return self._buttons(
+                p, f"📎 Saved the photo of the signed slip for *{d.dispatch_no}*. I couldn't read the ticks "
+                   "automatically" + (f" ({why[0]})" if why else "") + ". Please tap one:",
+                [(f"GR_ALL:{d.id}", "✅ All received"), (f"GR_SHORT:{d.id}", "⚠️ Short/damaged")], kind="grn",
+                entity=f"dsp:{d.id}")
+        got: dict[int, float] = {}
+        remarks: dict[int, str] = {}
+        rows = []
+        for i in d.items:
+            r = read.get(i.line_no)
+            if r is None:
+                got[i.line_no] = i.qty
+                rows.append(f"❔ {i.line_no}. {i.name} — couldn't read; counted as {qty(i.qty)} {i.unit}")
+                continue
+            got[i.line_no] = r["qty"]
+            if r.get("remark"):
+                remarks[i.line_no] = r["remark"]
+            note = f" _({r['remark']})_" if r.get("remark") else ""
+            if r["qty"] + 1e-9 >= i.qty:
+                rows.append(f"✅ {i.line_no}. {i.name} — {qty(i.qty)} {i.unit}{note}")
+            elif r["qty"] > 0:
+                rows.append(f"⚠️ {i.line_no}. {i.name} — {qty(r['qty'])} of {qty(i.qty)} {i.unit}{note}")
+            else:
+                rows.append(f"❌ {i.line_no}. {i.name} — not received{note}")
+        signed = (parsed or {}).get("signed")
+        who = (parsed or {}).get("receiver") or ""
+        sig = f"✍️ Signed{' by ' + who if who else ''}" if signed else "⚠️ I can't see a signature on the slip."
+        self.db.set_state(p.phone, "SLIP_CONFIRM", {"dispatch_id": d.id, "got": got, "remarks": remarks})
+        self._text(p, f"📦 *{d.dispatch_no}* — from your signed slip I read:\n" + "\n".join(rows) + f"\n\n{sig}",
+                   kind="grn", entity=f"dsp:{d.id}")
+        self._buttons(p, "Is that right?", [("SG_OK", "✅ Correct, record"), ("SG_FIX", "✏️ Correct it")], kind="grn",
+                      entity=f"dsp:{d.id}")
+
+    def _signed_slip_button(self, p: Person, action: str, args: list[str]) -> None:
+        state, data = self.db.get_state(p.phone)
+        if action == "DS_PICK":
+            if state != "SIGNED_PICK":
+                return self._text(p, "I don't have that photo any more — please send it again.")
+            self.db.set_state(p.phone, "")
+            d = store.load_dispatch(self.db, int(args[0]))
+            if d is None or d.site_code != p.site:
+                return self._text(p, "That delivery is for another site.")
+            self._attach_signed(p, d, data.get("path", ""))
+            return self._signed_result(p, store.load_dispatch(self.db, d.id), data.get("parsed"))
+        if state != "SLIP_CONFIRM":
+            return self._text(p, "There's nothing waiting for confirmation. Send the photo of the signed slip again.")
+        self.db.set_state(p.phone, "")
+        d = store.load_dispatch(self.db, data["dispatch_id"])
+        if d is None or d.status != IN_TRANSIT:
+            return self._text(p, "That delivery is already recorded.")
+        if action == "SG_FIX":
+            self.db.set_state(p.phone, "GRN_DETAIL", {"dispatch_id": d.id})
+            listing = "\n".join(f"{i.line_no}. {i.name} — {qty(i.qty)} {i.unit}" for i in d.items)
+            return self._text(p, f"Tell me what actually came for {d.dispatch_no}:\n{listing}\n\n"
+                                 "Reply like *1-45, 3-0* (line – qty received), or in words.\n"
+                                 "_Lines you don't mention are counted as fully received._")
+        got = {int(k): float(v) for k, v in data["got"].items()}
+        self._record_receipt(p, d, got, "from the signed delivery slip",
+                             remarks={int(k): v for k, v in data.get("remarks", {}).items()})
+
     def _grn_button(self, p: Person, action: str, dispatch_id: int) -> None:
         d = store.load_dispatch(self.db, dispatch_id)
         if d is None or d.site_code != p.site:
             return self._text(p, "That delivery is for another site.")
-        if d.status != "OPEN":
+        if d.status != IN_TRANSIT:
             who = self.roster.person(d.received_by or "")
             return self._text(p, f"{d.dispatch_no} is already recorded" + (f" by {who.name}" if who else "") + ". Thank you.")
         if action == "GR_ALL":
@@ -1602,8 +2205,10 @@ class Bot:
     def _grn_detail(self, p: Person, msg: Incoming, data: dict) -> None:
         self.db.set_state(p.phone, "")
         d = store.load_dispatch(self.db, data["dispatch_id"])
-        if d is None or d.status != "OPEN":
+        if d is None or d.status != IN_TRANSIT:
             return self._text(p, "That delivery is already recorded.")
+        if msg.kind in ("image", "document"):
+            return self._signed_slip(p, self._content(msg))
         text = self._content(msg).text if msg.kind != "text" else msg.text
         local = [{"line_no": i.line_no, "name": i.name, "qty": i.qty, "unit": i.unit} for i in d.items]
         reported = self.parser.parse_receipt(text, local)
@@ -1616,7 +2221,9 @@ class Bot:
                 got[r.line_no] = r.qty
         self._record_receipt(p, d, got, text)
 
-    def _record_receipt(self, p: Person, d, got: dict[int, float], text: str) -> None:
+    def _record_receipt(self, p: Person, d: Dispatch, got: dict[int, float], text: str,
+                        remarks: dict[int, str] | None = None) -> None:
+        remarks = remarks or {}
         now = clock.now_iso()
         short = []
         ledger_ids = []
@@ -1624,7 +2231,8 @@ class Bot:
         with self.db.transaction():
             for it in d.items:
                 q = got.get(it.line_no, it.qty)
-                self.db.run("UPDATE dispatch_items SET received_qty = ? WHERE id = ?", (q, it.id))
+                self.db.run("UPDATE dispatch_items SET received_qty = ?, remark = ? WHERE id = ?",
+                            (q, remarks.get(it.line_no, ""), it.id))
                 if it.slip_line_id:
                     self.db.run(
                         "UPDATE slip_lines SET received_qty = (SELECT SUM(received_qty) FROM dispatch_items WHERE slip_line_id = ?), "
@@ -1635,31 +2243,43 @@ class Bot:
                         "INSERT INTO stock_ledger(site_code, item_key, name, unit, qty, kind, ref, by_phone, note, created_at) "
                         "VALUES (?,?,?,?,?,?,?,?,?,?)",
                         (d.site_code, it.item_key, it.name, it.unit, q, "RECEIVED",
-                         f"{d.dispatch_no}" + (f" / {it.slip_no}" if it.slip_no else ""), p.phone, d.carrier, now)))
+                         f"{d.dispatch_no}" + (f" / {it.slip_no}" if it.slip_no else ""), p.phone,
+                         d.carrier or d.vehicle_no, now)))
                 if q + 1e-9 < it.qty:
                     short.append((it, q))
-            self.db.run("UPDATE dispatches SET status = 'RECEIVED', received_at = ?, received_by = ? WHERE id = ?",
-                        (now, p.phone, d.id))
-        self.db.audit(p.phone, "receipt", d.dispatch_no, received=got, text=text)
+            self.db.run("UPDATE dispatches SET status = 'RECEIVED', received_at = ?, received_by = ?, receipt_note = ? "
+                        "WHERE id = ?", (now, p.phone, text[:300], d.id))
+        self.db.audit(p.phone, "receipt", d.dispatch_no, received=got, remarks=remarks, text=text)
         enqueue(self.db, "dispatch", d.id)
         for sid in slip_ids:
             enqueue(self.db, "slip", sid)
         for lid in ledger_ids:
             enqueue(self.db, "ledger", lid)
+        d = store.load_dispatch(self.db, d.id)
         site_name = self.roster.site_name(d.site_code)
+        doc_btn = (f"DOC:sds:{d.id}", "📄 Signed slip") if d.signed_media else (f"DOC:ds:{d.id}", "📄 Delivery slip")
+        buttons = [doc_btn, (f"DOC:rec:{d.dispatch_no}", "🔗 Records")]
+        signed = " · signed slip received" if d.signed_media else " · ⚠️ no signed slip yet"
         if short:
-            lines = "\n".join(f"• {it.name}: got {qty(q)} of {qty(it.qty)} {it.unit}" + (f" ({it.slip_no})" if it.slip_no else "")
-                              for it, q in short)
-            via = f" (sent via {d.carrier})" if d.carrier else ""
-            alert = f"⚠️ *Short delivery at {site_name}* — {d.dispatch_no}{via}\n{lines}\nReported by {p.name}."
-            for who in self.roster.by_role("logistics") + self.roster.by_role("approver"):
-                self._notify(who, f"Short delivery at {site_name} ({d.dispatch_no})", lambda who=who: self._text(who, alert))
-            self._text(p, f"Recorded. Shortage reported to logistics and the approver.\n{lines}")
+            lines = "\n".join(f"• {it.name}: got {qty(q)} of {qty(it.qty)} {it.unit}"
+                              + (f" ({it.indent_no or it.slip_no})" if it.indent_no or it.slip_no else "")
+                              + (f" — {remarks[it.line_no]}" if remarks.get(it.line_no) else "") for it, q in short)
+            via = f" (sent via {d.carrier or d.vehicle_no})" if d.carrier or d.vehicle_no else ""
+            alert = f"⚠️ *Short delivery at {site_name}* — {d.dispatch_no}{via}\n{lines}\nReported by {p.name}{signed}."
+            self._tell(self.roster.by_role("logistics", "approver") + self.roster.bill_recorders() + self.roster.overseers(),
+                       alert, buttons, skip=(p.phone,), kind="grn")
+            reply = f"Recorded. Shortage reported to logistics and the approver.\n{lines}"
         else:
-            for l in self.roster.by_role("logistics"):
-                self._notify(l, f"{site_name} received {d.dispatch_no}",
-                             lambda l=l: self._text(l, f"✅ {site_name} confirmed delivery of {d.dispatch_no} ({p.name})."))
-            self._text(p, f"✅ Recorded. Stock for {site_name} updated.")
+            head = ("✅ *Delivery received and verified:*" if d.signed_media
+                    else "✅ *Delivery received* (signed slip awaited):")
+            self._tell(self.roster.by_role("logistics") + self.roster.bill_recorders() + self.roster.overseers(),
+                       f"{head} {d.dispatch_no} at {site_name} — {render.n_items(len(d.items))}, by {p.name}"
+                       + (" · signed slip received." if d.signed_media else "."),
+                       buttons, skip=(p.phone,), kind="grn")
+            reply = f"✅ Recorded. Stock for {site_name} updated."
+        if not d.signed_media and d.issued_at:
+            reply += "\n\n📷 Please also send a photo of the *signed delivery slip* — it is kept with the records."
+        self._text(p, reply)
 
     def _usage(self, p: Person, text: str) -> None:
         stock = store.stock_summary(self.db, p.site)
@@ -1721,7 +2341,7 @@ class Bot:
             lines.append("On credit (shop bills recorded): " + " · ".join(f"{v} {lakh(t)} ({n})" for v, t, n in credit[:6]))
         unbilled = [c for c in store.open_challans(self.db) if c.status == "OPEN"]
         if unbilled:
-            lines.append(f"Challans not billed yet: {len(unbilled)} (" + ", ".join(c.challan_no for c in unbilled[:5]) + ")")
+            lines.append(f"Indents not billed yet: {len(unbilled)} (" + ", ".join(c.challan_no for c in unbilled[:5]) + ")")
         if rejected["n"]:
             lines.append(f"Rejected: {lakh(rejected['a'])} ({rejected['n']} line{'s' if rejected['n'] != 1 else ''})")
         est_pending = sum(s.total for s in pending)
@@ -1821,14 +2441,32 @@ class Bot:
             if todo:
                 for l in self.roster.by_role("logistics"):
                     self._notify(l, "Today's purchase to-do list", lambda l=l: self._text(l, todo))
+            from .records import exceptions_text
+
+            stuck = exceptions_text(self.db, self.roster, now, self.s)
+            if stuck:
+                for who in self.roster.overseers():
+                    self._notify(who, "Items stuck in the purchase process", lambda who=who: (
+                        self._text(who, stuck), self.wa_link(who, "Open the records page to see each one.",
+                                                             "🔗 Open records", self.records_url(who))))
         if 0 <= self.s.daily_digest_hour <= now.hour and self.db.kv_get("last_digest") != today:
             self.db.kv_set("last_digest", today)
             sites = self._site_status(now)
             decided_today = self.db.one("SELECT COUNT(*) AS n FROM slips WHERE decided_at >= ?", (today,))["n"]
             if decided_today or store.pending_slips(self.db) or sites:
-                body = "🌙 *Daily summary*\n" + (sites + "\n\n" if sites else "") + self._report()
-                for who in self.roster.by_role("approver", *READERS):
-                    self._notify(who, "Daily purchase summary", lambda who=who: self._text(who, body))
+                from .records import pipeline_text
+
+                body = ("🌙 *Daily summary*\n" + (sites + "\n\n" if sites else "") + self._report() + "\n\n"
+                        + pipeline_text(self.db, self.roster, now))
+                audience = self.roster.by_role("approver", "observer", "accounts") + self.roster.overseers()
+                seen: set[str] = set()
+                for who in audience:
+                    if who.phone in seen:
+                        continue
+                    seen.add(who.phone)
+                    self._notify(who, "Daily purchase summary", lambda who=who: (
+                        self._text(who, body), self.wa_link(who, "Every record, searchable:", "🔗 Open records",
+                                                            self.records_url(who))))
 
     def _site_status(self, now) -> str:
         """Per site: what's waiting and for how long. Empty when nothing is open."""
@@ -1881,9 +2519,30 @@ class Bot:
 
     def _receipt_reminders(self, now) -> None:
         due = (now - timedelta(hours=self.s.receipt_reminder_hours)).isoformat(timespec="seconds")
-        for row in self.db.q("SELECT id FROM dispatches WHERE status = 'OPEN' AND reminded_at IS NULL AND created_at <= ?", (due,)):
+        for row in self.db.q("SELECT id FROM dispatches WHERE status = 'OPEN' AND reminded_at IS NULL "
+                             "AND COALESCE(issued_at, created_at) <= ?", (due,)):
             self.db.run("UPDATE dispatches SET reminded_at = ? WHERE id = ?", (now.isoformat(timespec="seconds"), row["id"]))
             self._send_receipt_card(store.load_dispatch(self.db, row["id"]))
+        # Received by a tap, but the signed slip never came back: ask once.
+        for row in self.db.q("SELECT id FROM dispatches WHERE status = 'RECEIVED' AND signed_media = '[]' "
+                             "AND issued_at IS NOT NULL AND received_at <= ?", (due,)):
+            key = f"signrem:{row['id']}"
+            if self.db.kv_get(key):
+                continue
+            self.db.kv_set(key, now.date().isoformat())
+            d = store.load_dispatch(self.db, row["id"])
+            for e in self.roster.engineers_for(d.site_code):
+                self._notify(e, f"Signed delivery slip {d.dispatch_no} still missing", lambda e=e: self._text(
+                    e, f"📷 Please send a photo of the *signed delivery slip {d.dispatch_no}* "
+                       f"(received {clock.fmt(d.received_at, with_time=False)}). It is kept with the records."))
+
+def _parsed_dict(parsed) -> dict | None:
+    """A signed-slip reading in a form that can wait in the conversation state."""
+    if parsed is None:
+        return None
+    return {"dispatch_no": parsed.dispatch_no, "signed": parsed.signed, "receiver": parsed.receiver,
+            "unclear": parsed.unclear,
+            "lines": {str(l.line_no): {"qty": l.qty, "remark": l.remark} for l in parsed.lines}}
 
 
 def _mime(path: Path) -> str:

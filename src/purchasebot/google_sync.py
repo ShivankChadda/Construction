@@ -31,19 +31,20 @@ TABS: dict[str, list[str]] = {
     "Purchase Register": [
         "Key", "Slip No", "Line", "Status", "Site", "Item", "Qty", "Unit", "Vendor", "Rate", "Amount",
         "Requested Qty", "Req Ref", "Requisition", "Flags", "Prepared By", "Submitted", "Decided By", "Decided At",
-        "Verification Code", "PDF", "Dispatched", "Received Qty", "Received At", "Last Rate", "Est. Value", "Challan",
+        "Verification Code", "PDF", "Dispatched", "Received Qty", "Received At", "Last Rate", "Est. Value", "Indent",
     ],
     "Bills": [
-        "Key", "Bill Ref", "Line", "Shop", "Shop Bill No", "Bill Date", "Challan", "Item", "Qty", "Unit", "Rate",
-        "Amount", "On Challan", "Checks", "Bill Total", "GST", "Recorded By", "Recorded At", "Photo",
+        "Key", "Bill Ref", "Line", "Shop", "Shop Bill No", "Bill Date", "Indent", "Item", "Qty", "Unit", "Rate",
+        "Amount", "On Indent", "Checks", "Bill Total", "GST", "Recorded By", "Recorded At", "Photo", "Tally Voucher",
     ],
     "Requisitions": [
         "Key", "Req No", "Line", "Ref", "Site", "Engineer", "Entered By", "Item", "Qty", "Unit", "Spec",
         "Item Status", "Req Status", "Source", "Urgent", "Needed By", "Submitted",
     ],
     "Dispatches": [
-        "Key", "Dispatch No", "Line", "Site", "Item", "Qty", "Unit", "Slip", "Stock Item", "Carrier", "Note",
-        "Sent By", "Sent At", "Status", "Received Qty", "Received By", "Received At",
+        "Key", "Delivery Slip No", "Line", "Site", "Item", "Qty", "Unit", "Purchase List", "Stock Item", "Carrier",
+        "Note", "Sent By", "Sent At", "Status", "Received Qty", "Received By", "Received At", "Vehicle", "Indent",
+        "Shop Bills", "Checks", "Site Remark", "Delivery Slip PDF", "Signed Copy",
     ],
     "Stock Ledger": ["Key", "Date", "Site", "Item", "Qty", "Unit", "Type", "Ref", "By", "Note"],
     "Stock Summary": ["Site", "Item", "Qty", "Unit", "Last Movement"],
@@ -147,8 +148,10 @@ class GoogleSync:
         if missing:
             self.sheets.spreadsheets().batchUpdate(spreadsheetId=self.sheet_id, body={"requests": [
                 {"addSheet": {"properties": {"title": t, "gridProperties": {"frozenRowCount": 1}}}} for t in missing]}).execute()
-            for t in missing:
-                self._write(t, "A1", [TABS[t]])
+        # Headers are rewritten every start, so renamed or added columns reach sheets made by older versions.
+        # New columns are only ever added at the end, so existing rows keep their meaning.
+        self.sheets.spreadsheets().values().batchUpdate(spreadsheetId=self.sheet_id, body={
+            "valueInputOption": "RAW", "data": [{"range": f"'{t}'!A1", "values": [h]} for t, h in TABS.items()]}).execute()
         self._tabs_checked = True
 
     def _write(self, tab: str, a1: str, rows: list[list]) -> None:
@@ -247,7 +250,7 @@ def _run_job(db: DB, sync: GoogleSync, roster: Roster, kind: str, key: str) -> N
             f"{bill.bill_ref}#{l.line_no}", bill.bill_ref, l.line_no, bill.vendor, bill.vendor_bill_no, bill.bill_date,
             bill.challan_no or "", l.name, l.qty, l.unit, l.rate, l.amount, "yes" if l.slip_line_id else "NO",
             "; ".join(f.text for f in l.flags), bill.grand_total, bill.tax_total, by.name if by else bill.submitted_by,
-            clock.fmt(bill.recorded_at), link,
+            clock.fmt(bill.recorded_at), link, bill.tally_ref,
         ] for l in bill.lines])
     elif kind == "req":
         req = load_requisition(db, int(key))
@@ -275,15 +278,18 @@ def _run_job(db: DB, sync: GoogleSync, roster: Roster, kind: str, key: str) -> N
         ])
     elif kind == "dispatch":
         d = load_dispatch(db, int(key))
-        if d is None:
+        if d is None or not d.dispatch_no:  # a draft that was never issued
             return
         by = roster.person(d.created_by)
         rcv = roster.person(d.received_by or "")
+        slip_link = db.kv_get(f"drive:{d.pdf_path}") if d.pdf_path else ""
+        signed = " ".join(db.kv_get(f"drive:{m}") or "on server" for m in d.signed_media)
         sync.upsert("Dispatches", [[
             f"{d.dispatch_no}#{i.line_no}", d.dispatch_no, i.line_no, roster.site_name(d.site_code), i.name, i.qty, i.unit,
             i.slip_no or "", "yes" if i.stock_item else "no", d.carrier, d.note, by.name if by else d.created_by,
-            clock.fmt(d.created_at), d.status, i.received_qty if i.received_qty is not None else "",
-            rcv.name if rcv else "", clock.fmt(d.received_at) if d.received_at else "",
+            clock.fmt(d.issued_at or d.created_at), d.status, i.received_qty if i.received_qty is not None else "",
+            rcv.name if rcv else "", clock.fmt(d.received_at) if d.received_at else "", d.vehicle_no, i.indent_no or "",
+            " ".join(i.bill_refs), "; ".join(f.text for f in i.flags), i.remark, slip_link, signed,
         ] for i in d.items])
     elif kind == "audit":
         r = db.one("SELECT * FROM audit WHERE id = ?", (int(key),))
@@ -297,8 +303,13 @@ def _run_job(db: DB, sync: GoogleSync, roster: Roster, kind: str, key: str) -> N
         path, _, folder = key.partition("|")
         if Path(path).exists():
             link = sync.upload(path, *[p for p in folder.split("/") if p])
+            db.kv_set(f"drive:{path}", link)
             if folder.startswith("Originals"):
                 db.run("UPDATE requisitions SET media_link = ? WHERE media_link = ?", (link, path))
+            if folder.startswith("Delivery Slips"):  # refresh the Dispatches rows with the document link
+                for r in db.q("SELECT id FROM dispatches WHERE pdf_path = ? OR signed_media LIKE ?",
+                              (path, f'%"{path}"%')):
+                    enqueue(db, "dispatch", r["id"])
     else:
         log.warning("Unknown sync job kind %s", kind)
 

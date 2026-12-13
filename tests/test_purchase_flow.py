@@ -1,4 +1,5 @@
-"""Plan without prices -> approval -> one challan per shop -> shop bill checked against the challan."""
+"""Plan without prices -> approval -> one purchase indent per shop -> Krishna records the shop bill, checked
+against the indent, and links it to the Tally voucher."""
 
 import json
 from pathlib import Path
@@ -37,15 +38,18 @@ def test_plan_needs_no_prices_and_records_pending_sent_and_dropped(chat):
     _plan(chat, "N1 N2 Om Traders\nN3 not available at Om\nN4 already sent MV Manav Star\nN5 not needed", send=False)
     draft = chat.texts("abbas")
     assert "Rate missing" not in draft and "Not understood" not in draft
-    assert "🏪 Om Traders" in draft and "no past rate" in draft
+    assert "🏪 *1. OM TRADERS*" in draft and "📍 Nicobar" in draft and "no past rate" in draft
     assert "⏳ N3 Bricks — not available: not available at Om" in draft
     assert "📦 N4 Gloves — already sent: already sent MV Manav Star" in draft
     assert "Not buying now: 1 not available, 1 already sent, 1 not needed" in draft
+    assert "1 shop = 1 indent" in draft
 
     chat.tap("abbas", "📤")
     slip = store.slip_by_number(chat.db, 1)
     assert slip.status == "PENDING" and [l.line_no for l in slip.lines] == [1, 2] and len(slip.notes) == 3
-    assert [s.kind for s in chat.wa.to(PHONES["boss"])] == ["document", "text", "buttons"]
+    sent = chat.wa.to(PHONES["boss"])
+    assert [s.kind for s in sent] == ["text", "buttons"]  # the list, then the decision buttons with the PDF on top
+    assert sent[1].path == slip.pdf_path
     assert "NOT BUYING NOW" in _pdf_text(slip.pdf_path)
     status = {r: (_item(chat, r)["status"], _item(chat, r)["note"]) for r in ("N1", "N3", "N4", "N5")}
     assert status["N1"] == ("IN_SLIP", "")
@@ -80,7 +84,7 @@ def test_withdraw_puts_noted_items_back(chat):
     assert chat.db.one("SELECT status FROM requisitions")["status"] == "SUBMITTED"
 
 
-def test_approval_makes_one_signed_challan_per_shop_without_prices(chat):
+def test_approval_makes_one_signed_indent_per_shop_without_prices(chat):
     chat.requisition("chandra", "cement 50 bags\nsand 3 truck\nbricks 2000 nos")
     _plan(chat, "N1 Om Traders\nN2 Hira Metals\nN3 Om Traders")
     chat.say("boss", "yes")
@@ -91,14 +95,21 @@ def test_approval_makes_one_signed_challan_per_shop_without_prices(chat):
     for c in challans:
         assert chat.bot.signer.verify(canonical(chat.bot.challan_payload(c)), c.signature)
         text = _pdf_text(c.pdf_path)
-        assert "PURCHASE CHALLAN" in text and c.vendor in text and c.verify_code in text
+        assert "PURCHASE INDENT" in text and c.vendor in text and c.verify_code in text
         assert "Rs." not in text  # the shop bills at its own rate
         assert c.valid_until.startswith("2026-10-25")
     msg = chat.texts("abbas")
-    assert "PS-0001-1* Om Traders — 2 items" in msg and "photo of the shop's bill" in msg
-    docs = [s.body for s in chat.wa.to(PHONES["abbas"]) if s.kind == "document"]
-    assert docs[-2:] == ["PS-0001-1 · Om Traders — show this at the shop", "PS-0001-2 · Hira Metals — show this at the shop"]
-    assert any(s.kind == "document" for s in chat.wa.to(PHONES["krishna"]))  # accounts get the approved list
+    assert "PS-0001-1* Om Traders — 2 items" in msg and "Hand the shops' bills to Krishna" in msg
+    assert not any(s.kind == "document" for s in chat.wa.to(PHONES["abbas"]))  # no ten attachments: one button
+    for who in ("abbas", "himani", "krishna"):
+        assert ("DOC:ind:1", "🖨 Indents (2)") in chat.last(who, "buttons").buttons, who
+    chat.tap("himani", "🖨 Indents")
+    doc = chat.last("himani")
+    assert doc.kind == "document" and "2 purchase indents" in doc.body
+    with fitz.open(doc.path) as pdf:
+        assert pdf.page_count == 2  # one page per shop, printed in one go
+        assert "Om Traders" in pdf[0].get_text() and "Hira Metals" in pdf[1].get_text()
+    assert "Vijay" in _pdf_text(challans[0].pdf_path)  # named as an authorised collector
 
 
 def test_partial_approval_challans_only_approved_lines(chat):
@@ -145,20 +156,26 @@ def test_bill_photo_is_checked_against_the_challan_and_recorded(make_chat):
     reader.bill = BillParse("OM TRADERS PORT BLAIR", "4521", "2026-10-19", [
         ParsedBillLine("Cement OPC 53", "cement", 50, "bag", 410, 20500, cement.id),
         ParsedBillLine("River sand", "sand", 3, "truck", 9000, 27000, sand.id)], 0, 47500)
-    chat.photo("abbas", caption="bill")
-    shown = chat.texts("abbas")
+    chat.photo("abbas", caption="bill")  # the buyer hands bills over; he doesn't record them
+    assert "Shop bills and challans now go to *Krishna*" in chat.last("abbas").body and reader.calls == 0
+
+    chat.photo("krishna", caption="bill")
+    shown = chat.texts("krishna")
     assert "Bill BL-0001* — Om Traders (bill no 4521, 19 Oct 2026)" in shown
-    assert "Against challan *PS-0001-1*" in shown and "✔ Matches the approved challan." in shown
+    assert "Against indent *PS-0001-1*" in shown and "✔ Matches the approved indent." in shown
     assert reader.seen[0]["challan_no"] == "PS-0001-1"
 
-    chat.tap("abbas", "✅ Record bill")
+    chat.tap("krishna", "✅ Record bill")
     assert store.challan_by_number(chat.db, "PS-0001-1").status == "BILLED"
-    for who in ("boss", "krishna"):
-        sent = chat.wa.to(PHONES[who])
-        assert any("Bill BL-0001" in s.body and "Recorded by Abbas" in s.body for s in sent)
-        assert sent[-1].kind == "document" and sent[-1].body == "BL-0001 · Om Traders bill"
-    assert not any("Bill BL-0001" in s.body for s in chat.wa.to(PHONES["shivank"]))  # observers don't get bills
-    assert "When loaded, send *dispatch PS-0001" in chat.last("abbas").body
+    assert not any("BL-0001" in s.body for s in chat.wa.to(PHONES["boss"]))  # a clean bill doesn't bother Dad
+    for who in ("shivank", "himani"):  # the people watching the process get one line
+        assert "Purchase records updated: *BL-0001* Om Traders ₹47,500 matches indent PS-0001-1" in chat.texts(who)
+    done = chat.last("krishna")
+    assert "✅ *BL-0001* recorded" in done.body and "voucher number" in done.body
+
+    chat.say("krishna", "P-1023", quote=done)  # the Tally voucher it was entered under
+    assert store.bill_by_ref(chat.db, "BL-0001").tally_ref == "P-1023"
+    assert "Tally voucher *P-1023* saved" in chat.last("krishna").body
     rates = {r["name"]: (r["rate"], r["vendor"], r["rate_date"]) for r in chat.db.q("SELECT * FROM rate_history")}
     assert rates == {"Cement": (410, "Om Traders", "2026-10-19"), "Sand": (9000, "Om Traders", "2026-10-19")}
 
@@ -178,48 +195,55 @@ def test_bill_flags_unapproved_items_extra_quantity_and_price_rise(make_chat):
     reader.bill = BillParse("Hira Metals", "", "", [
         ParsedBillLine("Cement", "cement", 60, "bag", 450, 27000, cement.id),
         ParsedBillLine("Paint 20 litre", "paint", 1, "drum", 3000, 3000, 0)], 0, 31000)
-    chat.photo("abbas", caption="Om bill")
-    shown = chat.texts("abbas")
+    chat.photo("krishna", caption="Om bill")
+    shown = chat.texts("krishna")
     assert "Billed 60 bag; approved 50 bag" in shown
     assert "Rate ₹450 is 12% above last ₹400 (Om Traders, 01 Sep 2026)" in shown
-    assert "Not on challan PS-0001-1 — was not approved" in shown
+    assert "Not on indent PS-0001-1 — was not approved" in shown
     assert "Bill is from \"Hira Metals\" but PS-0001-1 is for Om Traders" in shown
     assert "Bill total ₹31,000 doesn't match the lines (₹30,000)" in shown
     assert "Not on this bill: Sand 3 truck" in shown
-    chat.tap("abbas", "✅ Record bill")
+    chat.tap("krishna", "✅ Record bill")
     assert store.challan_by_number(chat.db, "PS-0001-1").status == "PART_BILLED"
-    assert "Still open on PS-0001-1: Sand 3 truck" in chat.last("abbas").body
+    assert "Still open on PS-0001-1: Sand 3 truck" in chat.last("krishna").body
+    for who in ("boss", "abbas"):  # a mismatch goes in full to the people who decide on it
+        assert "Bill BL-0001 has" in chat.texts(who) and "Billed 60 bag; approved 50 bag" in chat.texts(who)
+    assert "*BL-0001* Om Traders ₹31,000 against indent PS-0001-1 has 5 problems" in chat.texts("himani")
 
 
-def test_untagged_photo_asks_bill_or_requirement(make_chat):
+def test_untagged_photo_from_abbas_asks_dispatch_or_requirement(make_chat):
+    chat, reader, (ch,) = _approved(make_chat)
+    chat.photo("abbas")
+    assert chat.last("abbas", "buttons").body == "📷 Is this a dispatch list, or a requirement list from a site?"
+    chat.tap("abbas", "📋 Requirement")
+    assert reader.calls == 0 and "Which site is this requirement for?" in chat.last("abbas").body
+
+
+def test_krishna_photos_are_bills_and_a_second_page_joins_the_first(make_chat):
     chat, reader, (ch,) = _approved(make_chat)
     reader.bill = BillParse("Om Traders", "77", "", [ParsedBillLine("Cement", "cement", 50, "bag", 410, 20500, ch.lines[0].id)])
-    chat.photo("abbas")
-    assert chat.last("abbas", "buttons").body.startswith("📷 Is this a shop's bill")
-    chat.tap("abbas", "🧾 Shop bill")
-    assert reader.calls == 1 and "Bill BL-0001" in chat.texts("abbas")
-
-    chat.photo("abbas", caption="")  # within 15 minutes of an unconfirmed bill: the next page
+    chat.photo("krishna")
+    assert reader.calls == 1 and "Bill BL-0001" in chat.texts("krishna")
+    chat.photo("krishna", caption="")  # within 15 minutes of an unconfirmed bill: the next page
     assert reader.calls == 2
-    bill = store.load_bill(chat.db, store.draft_bill_id(chat.db, PHONES["abbas"]))
+    bill = store.load_bill(chat.db, store.draft_bill_id(chat.db, PHONES["krishna"]))
     assert len(bill.media) == 2 and bill.bill_ref == "BL-0002"
 
 
-def test_requirement_photo_still_works_after_choosing_list(make_chat):
+def test_requirement_photo_from_the_office(make_chat):
     chat, reader, _ = _approved(make_chat)
-    chat.photo("abbas", caption="Nicobar: cement 10 bag")
-    chat.tap("abbas", "📋 Requirement list")
+    chat.photo("himani", caption="Nicobar: cement 10 bag")
     assert reader.calls == 0
-    assert "Nicobar" in chat.texts("abbas")
+    assert "N3 Cement — 10 bag" in chat.texts("himani") or "Nicobar" in chat.texts("himani")
 
 
 def test_typed_bill_without_claude(chat):
     chat.requisition("chandra", "cement 50 bags")
     _plan(chat, "N1 Om Traders")
     chat.say("boss", "yes")
-    chat.say("abbas", "Bill 4521\nCement 50 bag 410")
-    assert "Against challan *PS-0001-1*" in chat.texts("abbas")
-    chat.tap("abbas", "✅ Record bill")
+    chat.say("krishna", "Bill 4521\nCement 50 bag 410")
+    assert "Against indent *PS-0001-1*" in chat.texts("krishna")
+    chat.tap("krishna", "✅ Record bill")
     assert store.challan_by_number(chat.db, "PS-0001-1").status == "BILLED"
 
 
@@ -233,8 +257,8 @@ def test_challan_verify_page_shows_billed_and_rejects_tampering(make_chat):
     assert c.get(url.path, params={"c": "WRONG"}).status_code == 404
 
     reader.bill = BillParse("Om Traders", "1", "", [ParsedBillLine("Cement", "cement", 50, "bag", 410, 20500, ch.lines[0].id)])
-    chat.photo("abbas", caption="bill")
-    chat.tap("abbas", "✅ Record bill")
+    chat.photo("krishna", caption="bill")
+    chat.tap("krishna", "✅ Record bill")
     assert "already billed" in c.get(url.path, params={"c": code}).text
 
     chat.db.run("UPDATE slip_lines SET qty = 500 WHERE id = ?", (ch.lines[0].id,))
@@ -317,12 +341,14 @@ def test_old_database_gets_new_columns(tmp_path):
 
 def test_reply_on_a_bill_is_a_comment_not_an_approval(make_chat):
     chat, reader, (ch,) = _approved(make_chat, reqs="cement 50 bags", plan="N1 Om Traders")
-    reader.bill = BillParse("Om Traders", "1", "", [ParsedBillLine("Cement", "cement", 50, "bag", 410, 20500, ch.lines[0].id)])
-    chat.photo("abbas", caption="bill")
-    chat.tap("abbas", "✅ Record bill")
+    # 55 bags against 50 approved: a flagged bill, so Dad sees it and may comment
+    reader.bill = BillParse("Om Traders", "1", "", [ParsedBillLine("Cement", "cement", 55, "bag", 410, 22550, ch.lines[0].id)])
+    chat.photo("krishna", caption="bill")
+    chat.tap("krishna", "✅ Record bill")
     chat.requisition("chandra", "sand 3 truck")
     _plan(chat, "N2 Om Traders")  # a second list is now waiting for approval
     bill_msg = next(s for s in chat.wa.to(PHONES["boss"]) if "Bill BL-0001" in s.body)
     chat.say("boss", "ok", quote=bill_msg)
     assert store.slip_by_number(chat.db, 2).status == "PENDING"
-    assert "Rajesh Chadda on bill BL-0001* (Om Traders):\nok" in chat.last("abbas").body
+    for who in ("abbas", "krishna"):
+        assert "Rajesh Chadda on bill BL-0001* (Om Traders):\nok" in chat.last(who).body

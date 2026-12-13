@@ -1,32 +1,33 @@
 # Purchase Approval Bot (WhatsApp)
 
-A WhatsApp bot that runs site purchases for a multi-site construction company and makes leakage visible:
+A WhatsApp bot that runs site purchases for a multi-site construction company, keeps a searchable record of every step, and makes leakage visible. Every item follows one traceable chain:
 
-1. **Site requirements** (Nicobar, Kamorta, Diglipur) keep coming into the *Kailash Material* group as text, **voice notes in Hindi**, or **photos of handwritten lists**. Abbas forwards each one to the bot, or engineers message the bot directly. The bot turns it into a clean, numbered requirement for the right site.
-2. **Logistics (Abbas)** sees every open item, sorted by site, and says (usually by voice) **which shop** each item comes from, with no prices: *"N17 N18 Om Traders, N19 nahi mila, N20 already sent"*. Items not available stay pending with the reason; items already sent or not needed are closed and the site is told.
-3. **The approver** gets the **purchase list** on WhatsApp as a PDF plus a summary: per site, each item's shop and the **last rate paid** (from recorded bills and Zoho Books), an estimated value, and alerts. He replies **"haan"**, **"no"**, or **"3 nahi"**, or taps a button.
-4. On approval the bot issues the signed list and **one signed challan per shop** (no prices) with **his name, initials stamp, verification code and QR code**. Shops supply on credit only against their challan; the QR shows whether it is genuine, already billed or expired.
-5. After buying, Abbas sends a **photo of the shop's bill**. The bot reads it, checks it against the challan (items not approved, more than approved, rate above last time, total not adding up), and after Abbas confirms sends it to the approver and accounts. The billed rates become the next "last rate".
-6. Everything is filed in **Google Drive** and logged in a **Google Sheet** (Purchase Register, Bills, Requisitions, Stock Ledger, Stock Summary, Audit Log).
-7. When Abbas forwards his dispatch post (photo of the list + "handed over to Prem in ship" / "loaded in Anand Bus"), the bot reads every item and asks the site to confirm what arrived with one tap. Shortages go straight to Abbas and Dad. **Site stock** updates from what actually arrived.
+**Requisition → consolidated list → purchase decision → approved indent → purchase → bill + Tally voucher → Delivery Slip → signed receipt at site**
+
+1. **Requisition.** Sites (Nicobar, Kamorta, Diglipur) keep posting in the *Kailash Material* group, as text, **voice notes in Hindi**, or **photos of handwritten lists**. **Himani or Sowmya (office)** forward each post to the bot. It logs a numbered requirement for the right site (REQ-NIC-0012, items N17, N18).
+2. **Consolidated list.** The office gets one message, *"Consolidated list ready"*, with a button for an **A4 list of everything pending**, by site (or `list nicobar` for one site). They print it for **Abbas**.
+3. **Decision.** Abbas and Sir decide shops, skips and prices, then Abbas tells the bot by voice or text: *"N17 N18 Om Traders 380, N19 nahi mila, N20 skip"*. The bot builds the purchase list **grouped by shop**, with the last rate paid and alerts.
+4. **Approval.** Sir replies **"haan"**, **"no"** or **"3 nahi"**. The bot then issues **one signed purchase indent per shop**, carrying his name, stamp, verification code and QR, all in **one PDF with one page per shop**. Himani or Krishna prints it.
+5. **Purchase.** Abbas or Vijay buys against the indents and hands the shop's bill or challan to **Krishna (accounts)**. Krishna sends a photo; the bot checks it line by line against the indent. He then replies with the **Tally voucher number**.
+6. **Dispatch.** Abbas sends the site, vehicle number and items. The bot drafts the **Delivery Slip**, reconciling every item against the approved indent and the recorded bill and printing a ⚠️ on anything it can't trace. Abbas taps **Issue**, and the slip gets its number (DS-0012) and goes to the engineer, Krishna and the office.
+7. **Receipt.** The engineer ticks and signs the printed slip and sends a photo. The bot reads it, the engineer confirms, and shortages go straight to Abbas and Sir. **Site stock** updates from what actually arrived.
+8. **Records.** Everything is stored in one database and mirrored to **Google Sheets and Drive**. A private **records page** shows where everything stands, what's stuck, and the full trail of any item, searchable by item, site, shop, vehicle, date, or PS / BL / DS number.
 
 ```mermaid
 flowchart LR
-  E[Engineer<br/>text / voice / photo] -->|✅ Confirm| R[Requirement<br/>REQ-NIC-0012<br/>items N17, N18]
-  R --> A[Abbas<br/>'N17 Om se, N18 nahi mila']
-  A -->|📤 Send| S[List PS-0042<br/>shop + last rate + alerts]
-  S --> F{Approver<br/>yes · no · 3 nahi}
-  F -->|question| A
-  F -->|approved| P[Signed list +<br/>one challan per shop]
-  P --> B[Shop bill photo<br/>checked vs challan]
-  B --> O[Approver + accounts]
-  B --> D[Drive + Sheets]
-  P --> A2[Abbas dispatches]
-  A2 --> G[Engineer: All received / short]
-  G --> K[Site stock]
+  G[Group post] -->|office forwards| R[REQ-NIC-0012<br/>N17, N18]
+  R --> L[🖨 Consolidated list<br/>A4, by site]
+  L --> A[Abbas + Sir decide<br/>'N17 Om 380, N18 skip']
+  A --> S[PS-0042<br/>by shop + last rate]
+  S --> F{Sir<br/>haan · 3 nahi}
+  F -->|approved| I[Indent per shop<br/>PS-0042-1, -2]
+  I --> B[Bill photo → Krishna<br/>checked vs indent<br/>+ Tally voucher]
+  B --> D[Delivery Slip DS-0012<br/>vehicle · traced to bills]
+  D --> E[Engineer: tick, sign,<br/>photo]
+  E --> K[Records page<br/>+ Sheets + stock]
 ```
 
-See [`docs/samples/`](docs/samples) for real output from the scripted demo: a pending purchase list, a signed partly-approved list, a shop's signed challan, the requirement list, and the full WhatsApp conversation (including a shop bill checked against its challan).
+See [`docs/samples/`](docs/samples) for real output from the scripted demo: the A4 requirement list, the pending and signed purchase lists, the per-shop indents, a Delivery Slip, the records page, and the full WhatsApp conversation.
 
 ## What stops leakage
 
@@ -35,15 +36,19 @@ See [`docs/samples/`](docs/samples) for real output from the scripted demo: a pe
 | Buying things no site asked for | Lines without a site requirement are flagged **"Not requested by any site engineer"** |
 | Buying more than asked | **"Buying 60 bag; site asked for 50"** |
 | Inflated rates | The approver sees the last rate paid for every item (bills + Zoho Books), and each shop bill is checked: **"Rate ₹450 is 12% above last ₹400 (Om Traders, 01 Sep)"** |
-| Billing for things not approved | Each shop bill is matched to its signed challan: **"Not on challan PS-0042-1 — was not approved"**, **"Billed 60 bag; approved 50 bag"** |
-| Supplying against an old or copied approval | Challans are per shop, signed, valid 7 days, and show **"already billed"** on the QR page once billed |
+| Billing for things not approved | Each shop bill is matched to its signed indent: **"Not on indent PS-0042-1 — was not approved"**, **"Billed 60 bag; approved 50 bag"** |
+| Supplying against an old or copied approval | Indents are per shop, signed, valid 7 days, and show **"already billed"** on the QR page once billed |
 | New or friendly vendors | Vendors not on the approved list are flagged **"New vendor"** |
 | Buying the same thing twice | **"Already bought 40 bag for Nicobar on 10 Oct (PS-0001)"** |
-| Requirements invented at the office | Requirements Abbas types on a site's behalf are marked and flagged |
+| Requirements invented at the office | Every requirement keeps the original group message and who forwarded it; the site engineer gets a copy of what was logged in their name |
 | Edited or forged slips | Ed25519 signature over the exact approved contents. The QR code opens a page that shows **INVALID** if anything was changed |
 | Material that never reaches site | The engineer confirms receipt. Shortages are sent to logistics **and the approver** at once |
 | "He said yes on the phone" | Only the approver's WhatsApp number can approve. Every reply is stored with its message ID in the audit log |
 | Approving an outdated version | Each slip has a version. Approving an old message after Abbas changed the slip does nothing |
+| Dispatching what was never bought | Every Delivery Slip line is traced to an approved indent and a recorded bill: **"No shop bill recorded yet for indent PS-0042-2"**, **"Sending 60 bag; indent approved 50"**, **"Not on any approved indent"**. Alerts print on the slip itself |
+| "It never reached site" | Numbered Delivery Slip with vehicle number, signed and ticked at site; the photo is kept with the record. The records page shows the full trail from the original group message |
+| The buyer approving his own bills | Bills are recorded by accounts (Krishna), not by the person who bought. Each bill gets its Tally voucher number; a reused voucher is flagged |
+| Things quietly stuck | `status` and the morning list show items waiting for a decision, indents not billed, bills without a Tally voucher, goods bought but not sent, and slips not confirmed |
 
 **Approvals are never decided by AI.** Claude only reads messy lists and notes. Approval replies are read by fixed rules ([`approval.py`](src/purchasebot/approval.py)), and anything unclear is asked again or forwarded to Abbas as a question. Voice-note approvals and 👍 reactions always need a confirm tap.
 
@@ -53,22 +58,29 @@ The group keeps running the company exactly as it does now. The AI works alongsi
 
 | Who | What they do |
 |---|---|
-| Engineers, supervisors | **Nothing new.** They keep posting requirements in the group (text, photos, voice notes). When the Purchase Desk messages them about a dispatch, they tap **✅ All received**. If they forget, they get one reminder after 2 days. |
-| Abbas | Once or twice a day he selects the new requirement posts in the group and **forwards them all at once** to the Purchase Desk. The bot logs each one under the right site and sends **one summary**. Any message that doesn't name a site gets three site buttons; chat and reminders are skipped. He forwards his own dispatch posts the same way. Prices go in his chat with the bot (`N12 Om Traders 420`). Each morning he gets **today's list**: what each site is waiting for, how long, and what's approved but not sent. |
-| Dad | Priced slips with alerts arrive in his chat with the Purchase Desk. He replies as he does in the group ("haan", "Abbas do it", "3 nahi"). Each evening he gets a **site-by-site summary**: what's waiting, what's in transit, shortages, spend. |
+| Engineers, supervisors | **Nothing new for requirements.** They keep posting in the group. Deliveries now come with a printed **Delivery Slip**: tick, sign, and send a photo of it. |
+| Himani, Sowmya (office) | Forward requirement posts from the group to the Purchase Desk (select several, forward once). Print the consolidated list for Abbas, and the approved indents. **Himani** (`monitor`) also gets the morning list of anything stuck. |
+| Abbas | Decides with Sir, then sends the decision by voice/text. Buys against indents, hands bills to Krishna, and issues a Delivery Slip for each consignment. |
+| Sir | Approves purchase lists in his chat ("haan", "3 nahi"). Hears about bills only when they don't match, and about short deliveries. |
+| Krishna | Records each bill against its indent and links its Tally voucher. Receives every Delivery Slip. |
+| Vijay | Collects printed indents, buys, returns bills to Krishna. |
+| Shivank | One line per stage, the evening summary, `status`, and the records page. |
+
+Each notification is a single short message with buttons that open the document (📄 list, 🖨 indents, 📄 delivery slip, 🔗 records). Ten indents arrive as **one PDF**, not ten messages.
 
 What the AI does with it:
 - reads messy posts, Hindi voice notes and handwritten-list photos into clean items for the right site
 - checks every price against past purchases and flags new vendors, extra quantities and repeat buys
 - matches dispatches to approved items, counts what actually arrived, and keeps site stock
-- keeps the Google Sheet and Drive folder up to date
+- reconciles each dispatch against indents and bills before the Delivery Slip is issued
+- keeps the records page, Google Sheet and Drive folder up to date
 - tells each person only what they need to act on
 
 **Why can't the bot just sit in the group?** The official WhatsApp API can't join an existing group:
 - Meta's Groups API only covers groups the business number itself creates, up to 8 people, joined by invite link, and only for Official Business Accounts.
 - Business-app "coexistence" numbers don't pass group messages to the API either.
 
-A bot inside the group would have to be an unofficial "WhatsApp Web" client on a spare number. That breaks WhatsApp's terms, so the number can be banned without warning. It would also log every member's messages and phone number, so everyone in the group should be told first. It is not built. If you want it, it can be added later as a read-only extra that removes Abbas's forwarding; nothing else in this design would change.
+A bot inside the group would have to be an unofficial "WhatsApp Web" client on a spare number. That breaks WhatsApp's terms, so the number can be banned without warning. It would also log every member's messages and phone number, so everyone in the group should be told first. It is not built. If you want it, it can be added later as a read-only extra that removes the office's forwarding; nothing else in this design would change.
 
 Two more WhatsApp rules:
 - **The bot needs its own phone number** (a new SIM). Save it as "Purchase Desk" in everyone's phone.
@@ -78,13 +90,13 @@ Two more WhatsApp rules:
 
 ## Try it now (no WhatsApp needed)
 
-Open [`docs/trial.html`](docs/trial.html) in a browser for a guided, clickable trial run: the group, Abbas's chat, Dad's chat and each engineer's chat side by side, with the register, slips, dispatches and stock updating live.
+[`docs/trial.html`](docs/trial.html) is a clickable trial of the **earlier** flow (Abbas forwarding, bills by Abbas, no Delivery Slip). For the current flow, run the demo below and read [`docs/samples/whatsapp_conversation.txt`](docs/samples/whatsapp_conversation.txt).
 
 ```bash
 pip install -e '.[dev]'
-purchasebot demo            # scripted run: 3 sites → slip → question → partial approval → delivery → stock
-purchasebot simulate        # chat as anyone:  @abbas fwd: Diglipur site requirements -- welding goggles 10 nos   @father ^ yes
-pytest                      # 97 tests
+purchasebot demo            # office forwards → list → Abbas decides → partial approval → indents → bill + Tally → Delivery Slip → receipt
+purchasebot simulate        # chat as anyone:  @himani fwd: Diglipur site requirements -- welding goggles 10 nos   @father ^ yes
+pytest                      # 151 tests
 ```
 
 Without `ANTHROPIC_API_KEY`, the demo and simulator use a simple offline parser that understands lines like *"cement 50 bags"*. With the key, Claude reads Hinglish, abbreviations, voice transcripts and photos.
@@ -101,25 +113,28 @@ Without `ANTHROPIC_API_KEY`, the demo and simulator use a simple offline parser 
 
 ```
 src/purchasebot/
-  workflow.py     the whole flow: requirements, slips, approvals, dispatch, delivery, stock, reminders
+  workflow.py     the whole flow: requirements, lists, approvals, indents, bills, Delivery Slips, receipt, stock, reminders
+  records.py      pipeline counts, stuck items, search across the chain, per-item trace, the records page
+  links.py        private per-person links to the records page
   approval.py     rule-based reading of "yes / no / 3 nahi / only 1 2"
   llm.py          Claude extraction (structured JSON) + offline fallback parser
   speech.py       Sarvam speech-to-text for voice notes (splits long notes with ffmpeg)
   whatsapp.py     WhatsApp Cloud API client, webhook parsing, signature check
-  pdf.py          purchase list, per-shop challan and requirement list PDFs
+  pdf.py          requirement list, purchase list, per-shop indents, Delivery Slip PDFs
   rates.py        last-rate lookup (strict on sizes) over bills, Zoho Books and quoted rates
   zoho.py         read-only Zoho Books sync of bill and item rates
   signing.py      Ed25519 signature + verification code
   google_sync.py  Drive uploads and Sheets upserts through a retrying queue
-  app.py          webhook endpoint, /verify page, health check, scheduler
+  app.py          webhook endpoint, /verify page, /records page, health check, scheduler
   db.py store.py  SQLite (source of truth; Sheets is a mirror)
-config/roster.example.yaml   sites, people, phone numbers, vendors
+config/roster.example.yaml   sites, people (roles: engineer, office, logistics, approver, accounts, buyer, observer), vendors
 ```
 
 ## Worth adding next
 
-1. **Challans to shops on WhatsApp.** Send each shop its signed challan directly, so it arrives before Abbas does. Needs each shop's number and a second Meta template.
+1. **Indents to shops on WhatsApp.** Send each shop its signed indent directly, so it arrives before Abbas does. Needs each shop's number and a second Meta template.
 2. **Draft bills into Zoho Books.** Create the vendor bill in Zoho from the recorded photo, so accounts only check it instead of typing it.
 3. **Weekly stock count.** Every Saturday the bot asks each engineer to count 5–10 key items. Differences from the ledger show consumption that was never reported, or theft.
 4. **Approval limits.** Slips under, say, ₹5,000 could be approved by a deputy, so your father only sees the big ones. This is not built in because it invites splitting large purchases into small slips. Turn it on only with a daily cap.
-5. **Accounting.** Past rates are read from Zoho Books (`bash scripts/configure.sh` connects it; choose the construction company's organisation).
+5. **Accounting.** Past rates are read from Zoho Books (`bash scripts/configure.sh` connects it). Bills are now entered in Tally; if Tally is where the real rates live, the rate history should come from there instead (needs Tally's export or its XML port).
+6. **Monthly shop statement check.** Each month, match every shop's statement of account against the bills recorded here. A bill on the statement that never reached Krishna is exactly the leak this catches.

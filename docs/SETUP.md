@@ -10,7 +10,9 @@ Fill in a copy of `config/roster.example.yaml` (save it as `config/roster.yaml`)
 - Your father's full name, initials and title (printed as the signature)
 - Name and WhatsApp number of every engineer and supervisor, and their site
 - Abbas's number, your father's number, and your own (as observer)
-- Head-office accounts staff with `role: accounts`: they get approved lists and every shop bill, checked against the challan
+- Office staff who watch the group (Himani, Sowmya) with `role: office`. Give **one** of them `monitor: true`: she gets the morning list of anything stuck and a one-line update at every stage
+- Krishna with `role: accounts`: he records every shop bill against its indent and adds the Tally voucher number
+- Vijay with `role: buyer`: he collects printed indents and buys
 - Vendors you already buy from, with the spellings people use ("Om", "Ome")
 - How people write each site in the group. If "N/C" means Nancowry/Kamorta, add `n/c` to Kamorta's aliases
 
@@ -141,20 +143,26 @@ The approver's list shows the last rate paid for each item. Those rates come fro
 Sit with Abbas and your father, or use three phones whose numbers are in the roster.
 
 1. Everyone sends **hi** to the Purchase Desk. Each person gets their own help message.
-2. In the group, someone posts a small real requirement. Abbas forwards it to the Purchase Desk and gets the summary.
-3. Abbas types `list`, then a slip line like `D1 Om Traders 180`, and taps **Send for approval**.
-4. Your father replies **haan**. Check that the signed PDF reaches Abbas, then scan its QR code.
-5. Abbas forwards a dispatch post. The engineer taps **All received**.
-6. Open the Google Sheet and check the rows, and check that the PDF is in Drive.
+2. In the group, someone posts a small real requirement. Himani forwards it to the Purchase Desk, taps **🖨 Full list** and prints it.
+3. Abbas sends a decision like `D1 Om Traders 180` and taps **Send for approval**.
+4. Your father replies **haan**. Himani taps **🖨 Indents** and prints; scan the indent's QR code.
+5. Krishna sends a photo of the shop bill, taps **Record bill**, and replies with the Tally voucher number.
+6. Abbas sends `dispatch PS-1 Diglipur AN01F3868`, taps **Issue slip**, and prints the Delivery Slip. The engineer ticks, signs and sends its photo.
+7. Send `records` from your phone and open the link: the item should show all six steps. Check the Google Sheet and Drive.
 
 ## 11. Go live with the team
 
-1. Message the group: nothing changes for them. Keep posting here; Abbas forwards to the Purchase Desk; tap "All received" when the Purchase Desk asks.
+1. Message the group: requirements are posted here as before, and the office forwards them. Every delivery now comes with a printed Delivery Slip: tick it, sign it, and send a photo to the Purchase Desk.
 2. Everyone not yet done sends **hi** to the Purchase Desk once.
 3. For the first week, check the evening summary with your father.
 
 ## Later
 
-- **Change people or vendors**: edit `config/roster.yaml`, then `docker compose restart bot`. A person's phone number is their identity, so update it before they switch numbers.
+- **Add or change a person** without opening an editor (it checks the result before saving, and keeps a copy in `config/roster.yaml.bak`):
+  ```bash
+  docker compose run --rm -v "$PWD/config:/cfg" bot purchasebot person Sowmya --role office --phone 98XXXXXXXX --roster /cfg/roster.yaml
+  ```
+  Then `docker compose restart bot`. Use `--monitor` to make someone the overseer, `--site NIC` for engineers. A person's phone number is their identity, so update it before they switch numbers. Vendors: edit `config/roster.yaml`.
+- **Records page**: anyone with role approver, observer, accounts, office or logistics sends `records` to the Purchase Desk and gets a private link. The link key is created on first use in `data/records.key`; delete that file to invalidate every link.
 - **Update the bot**: `git pull`, then `docker compose up -d --build`.
 - **Something looks wrong**: `docker compose logs --tail 100 bot`.

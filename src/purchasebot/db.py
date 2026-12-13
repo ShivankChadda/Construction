@@ -141,7 +141,9 @@ CREATE TABLE IF NOT EXISTS bills (
   submitted_by TEXT NOT NULL,
   created_at TEXT NOT NULL,
   recorded_at TEXT,
-  drive_link TEXT
+  drive_link TEXT,
+  tally_ref TEXT NOT NULL DEFAULT '',      -- Tally voucher number accounts entered it under
+  tally_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS bill_lines (
@@ -190,10 +192,17 @@ CREATE TABLE IF NOT EXISTS dispatches (
   media_link TEXT NOT NULL DEFAULT '',
   created_by TEXT NOT NULL,
   created_at TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'OPEN',  -- OPEN, RECEIVED
+  status TEXT NOT NULL DEFAULT 'OPEN',  -- DRAFT, OPEN (slip issued, in transit), RECEIVED, CANCELLED
   received_at TEXT,
   received_by TEXT,
-  reminded_at TEXT
+  reminded_at TEXT,
+  vehicle_no TEXT NOT NULL DEFAULT '',  -- AN01F3868
+  issued_at TEXT,                       -- when the delivery slip was issued
+  signature TEXT,
+  verify_code TEXT,
+  pdf_path TEXT,
+  signed_media TEXT NOT NULL DEFAULT '[]',  -- photos of the slip as signed at site, JSON list
+  receipt_note TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS dispatch_items (
@@ -206,7 +215,9 @@ CREATE TABLE IF NOT EXISTS dispatch_items (
   unit TEXT NOT NULL,
   slip_line_id INTEGER REFERENCES slip_lines(id),  -- NULL for things not bought on a slip
   stock_item INTEGER NOT NULL DEFAULT 1,           -- 0 for documents, cards, repaired machines
-  received_qty REAL
+  received_qty REAL,
+  flags TEXT NOT NULL DEFAULT '[]',                -- checks against indents and bills
+  remark TEXT NOT NULL DEFAULT ''                  -- what the site wrote: "2 bags torn"
 );
 
 CREATE TABLE IF NOT EXISTS outbound (
@@ -280,7 +291,20 @@ class DB:
             self.conn.execute("PRAGMA journal_mode = WAL")
         self._migrate()
         self.conn.executescript(SCHEMA)
+        for sql in self._INDEXES:
+            try:
+                self.conn.execute(sql)
+            except sqlite3.OperationalError:  # a very old table without the column; the lookup is just slower
+                pass
         self.lock = threading.RLock()
+
+    # Lookups used by the records page to follow an item from requisition to delivery.
+    _INDEXES = (
+        "CREATE INDEX IF NOT EXISTS ix_bill_lines_line ON bill_lines(slip_line_id)",
+        "CREATE INDEX IF NOT EXISTS ix_dispatch_items_line ON dispatch_items(slip_line_id)",
+        "CREATE INDEX IF NOT EXISTS ix_slip_lines_req ON slip_lines(req_item_id)",
+        "CREATE INDEX IF NOT EXISTS ix_slip_lines_challan ON slip_lines(challan_id)",
+    )
 
     # Columns added after the first release. CREATE TABLE IF NOT EXISTS leaves old tables alone,
     # so a database from an earlier version gets them here.
@@ -288,6 +312,11 @@ class DB:
         "req_items": [("note", "TEXT NOT NULL DEFAULT ''")],
         "slip_lines": [("action", "TEXT NOT NULL DEFAULT 'BUY'"), ("remark", "TEXT NOT NULL DEFAULT ''"),
                        ("last_rate_name", "TEXT"), ("challan_id", "INTEGER")],
+        "bills": [("tally_ref", "TEXT NOT NULL DEFAULT ''"), ("tally_at", "TEXT")],
+        "dispatches": [("vehicle_no", "TEXT NOT NULL DEFAULT ''"), ("issued_at", "TEXT"), ("signature", "TEXT"),
+                       ("verify_code", "TEXT"), ("pdf_path", "TEXT"), ("signed_media", "TEXT NOT NULL DEFAULT '[]'"),
+                       ("receipt_note", "TEXT NOT NULL DEFAULT ''")],
+        "dispatch_items": [("flags", "TEXT NOT NULL DEFAULT '[]'"), ("remark", "TEXT NOT NULL DEFAULT ''")],
     }
 
     def _migrate(self) -> None:

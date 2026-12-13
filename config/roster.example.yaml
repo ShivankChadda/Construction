@@ -24,7 +24,8 @@ sites:
     aliases: [diglipur site]
 
 people:
-  # Site engineers — send requirements, confirm deliveries, report usage
+  # Site engineers — post requirements in the "Kailash Material" group (the office forwards them),
+  # check each delivery against the printed Delivery Slip, sign it and send a photo back.
   - name: Chandramohan
     phone: "9000000001"
     role: engineer
@@ -38,16 +39,34 @@ people:
     phone: "9000000007"
     role: engineer
     site: DIG
-  - name: "Tambi Uncle"          # TODO: confirm — Kamorta engineer ("KEC Tambi Uncle" in the group)
+  - name: "Tambi Uncle"          # sends Kamorta requirements ("KEC Tambi Uncle" in the group)
     phone: "9000000003"
     role: engineer
     site: KAM
   # TODO: "Agr Sup Raseed" is tagged on Diglipur dispatches — add him here if he receives material.
 
-  # Logistics manager — builds purchase slips, marks dispatch
+  # Logistics head — decides with the approver what to buy and where, tells the bot (voice or text),
+  # buys against the printed indents, packs, and issues the Delivery Slip for each dispatch.
   - name: Abbas
     phone: "9000000004"
     role: logistics
+
+  # Office — watch the group and forward every requirement to the bot; print the consolidated list and
+  # the approved indents. monitor: true = oversees the whole process (gets the morning "needs attention" list
+  # and a one-line update at every stage). Give it to one person, or to yourself as an observer.
+  - name: Himani
+    phone: "9000000009"
+    role: office
+    monitor: true
+  - name: Sowmya
+    phone: "9000000010"
+    role: office
+
+  # Buyer — collects printed indents and buys at the shops (named on the indent as an authorised collector).
+  # Gets a short note when indents are ready; does not record bills.
+  - name: Vijay
+    phone: "9000000011"
+    role: buyer
 
   # Approver — the ONLY person whose "yes" produces a signed slip.
   # Add a second approver only if you want someone to approve while he is unreachable;
@@ -58,14 +77,15 @@ people:
     phone: "9000000005"
     role: approver
 
-  # Observers — get copies of approved lists and the daily summary; cannot approve
+  # Observers — a one-line update at every stage, the daily summary and the records page; cannot approve
   - name: Shivank
     phone: "9000000006"
     role: observer
 
-  # Accounts — like observers, and also get every shop bill Abbas records, checked against the challan
+  # Accounts — records every shop bill/challan (photo), checked against the approved indent, and links it to
+  # the Tally voucher number. Also prints indents and receives every Delivery Slip.
   - name: Krishna
-    title: Head Accountant
+    title: Head of Accounts
     phone: "9000000008"
     role: accounts
 

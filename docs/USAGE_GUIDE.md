@@ -3,98 +3,141 @@
 Save the bot's number as **Purchase Desk**. Send **hi** at any time to see your own help message.
 बॉट का नंबर **Purchase Desk** नाम से सेव करें। कभी भी **hi** भेजें — आपकी मदद का मैसेज आ जाएगा।
 
+**The chain every item follows — हर सामान का रास्ता:**
+Requisition (REQ) → consolidated list → Abbas + Sir decide → purchase list PS-0042 → approval → one **purchase indent** per shop (PS-0042-1, -2 …) → shop bill (BL-…) + Tally voucher → **Delivery Slip** (DS-…) → signed copy back from site.
+Every step has a number, a person, and a record you can search later.
+
+The bot never posts in the group. Each person gets **one short message per step** with buttons to open the documents (📄 list, 🖨 indents, 📄 delivery slip, 🔗 records).
+
 ---
 
-## Site engineers — साइट इंजीनियर
+## Site engineers — साइट इंजीनियर (Chandramohan, Sidhu, Tambi Uncle …)
 
-**Keep posting in the Kailash Material group as you do now.** Abbas forwards your requirement to the Purchase Desk.
-**ग्रुप में पहले की तरह लिखते रहिए।** अब्बास आपकी ज़रूरत Purchase Desk को भेज देंगे।
+**Keep posting in the Kailash Material group as you do now.** The office forwards your requirement to the Purchase Desk, and you get a copy of what was logged. If anything is wrong, tell the office.
+**ग्रुप में पहले की तरह लिखते रहिए।** ऑफिस आपकी ज़रूरत Purchase Desk को भेज देगा।
 
-You will get a message when the bot logs your requirement (*"Abbas logged this requirement from the group"*). If anything is wrong, tell Abbas.
+**When material arrives — माल पहुँचने पर**
+Every consignment comes with a printed **Delivery Slip** (DS-0012) listing each item, its indent and shop bill.
+1. Check each item against the slip and **tick the box** — हर आइटम मिलाइए, ✔ लगाइए
+2. Write the **quantity received** and anything short or damaged — कम या टूटा हो तो लिखिए
+3. **Sign** the slip — साइन कीजिए
+4. Send a 📷 **photo of the signed slip** to the Purchase Desk — साइन की हुई स्लिप की फोटो भेजिए
 
-**When material is dispatched — माल भेजे जाने पर**
-The Purchase Desk sends you the list: what was sent, with whom (Prem by ship, Anand Bus…) and where to collect it.
-When it arrives:
-- everything came → tap **✅ All received**
-- something short or damaged → tap **⚠️ Short/damaged** and write what came, e.g. `1-45, 3-0` (line 1: 45 came, line 3: nothing)
+The bot reads your ticks and quantities and shows what it understood. Tap **✅ Correct, record** (or **✏️ Correct it** and type e.g. `2-45`).
+The photo is kept forever as proof of what reached site.
 
-सब आ गया तो **All received** दबाएँ। कम आया तो **Short/damaged** दबा कर लिखें क्या आया।
-**This is the only new thing you have to do.** — बस यही एक नया काम है।
+No printout at site? Tap **✅ All received** or **⚠️ Short/damaged** on the delivery message, then send the signed-slip photo later.
 
-**Optional — message the Purchase Desk directly — चाहें तो सीधे भी भेज सकते हैं**
-- Send your list as text, a 🎙 voice note, or a 📷 photo. Check it, then tap **✅ Confirm**.
-- `stock` — site stock · `used 10 bag cement` — record usage · `received` — deliveries due
+Other commands: `stock` — site stock · `used 10 bag cement` — record usage · `received` — deliveries due · `status`
+
+---
+
+## Himani, Sowmya — office (ऑफिस)
+
+**Your job: every requirement in the group reaches the bot, and the lists get printed.**
+
+1. **Watch the Kailash Material group.** When a site posts a requirement, **long-press it → Forward → Purchase Desk**. Select several posts at once if you like (text, photo and voice notes all work).
+   If a post doesn't say the site, type it first: `Kamorta: binding wire 25 kg`.
+2. The bot logs each one under its site (REQ-NIC-0012, items N17, N18 …) and replies **once**: *"📋 Consolidated list ready"* with a **🖨 Full list (A4)** button.
+   Tap it, print, and give it to Abbas. `list nicobar` prints one site only.
+3. When Sir approves, you get **🖨 Indents** — **one PDF, one page per shop**. Print it; Abbas or Vijay collects the pages.
+4. A shop bill reaches you by mistake? Send it on to Krishna — bills are recorded by accounts.
+
+Commands: `status` — where everything stands · `records` — open the records page · `find cement` — search
+
+**Himani (monitor):** each morning you get the list of anything stuck — a requirement nobody decided on, an indent not billed, a slip not confirmed. Chase the person named. That is the whole job of overseeing.
 
 ---
 
 ## Abbas — logistics
 
-**From the group — ग्रुप से** (once or twice a day — दिन में एक-दो बार)
-- In the group, **long-press one requirement post, tick all the other new ones, then Forward → Purchase Desk**. Text, photos and voice notes can all go together.
-- The bot logs each one under its site and sends you **one summary**. If a post doesn't say which site, tap the site button. Chat and reminders are skipped automatically.
-- Wrong quantity? Send `N12 60 bag`. Not needed? Send `remove N12`.
-- After you post a dispatch in the group (photo of the list + caption like *"Car Nicobar Sector – items handed over to Prem in ship"*), **forward that post too**. The bot reads the items and asks the site to confirm receipt.
-- Every morning you get **today's list**: what each site is waiting for, how many days, and what's approved but not dispatched.
-
-**Purchase list — in your chat with the bot — ख़रीद की लिस्ट**
-- `list` — all open requirements by site, with a PDF to take to the market.
-- Say **which shop for each item**. A 🎙 voice note is fine; **no prices needed** (add one only if you already know it).
-  For items you are not buying now, say why:
+**Decide — तय करना**
+- Take the printed consolidated list to Sir. Mark on it which shop, which to skip, and the agreed rates.
+- Then tell the bot, by 🎙 voice note or text, in one go:
   ```
-  N17 N18 Om Traders
+  N17 N18 Om Traders 380
   N19 se N22 Hira Metals
   N23 nahi mila            (not available — stays pending)
   N24 already sent MV Campbell Bay
-  N25 not needed
+  N25 skip                 (not buying — also "mat lo", "not needed")
   ```
-  The bot shows the list with the **last rate paid** for each item and any alerts (new shop, more than asked,
-  bought recently). Then tap **📤 Send for approval**. Sites are told about the not-available / already-sent items.
-- When Dad asks something, **reply to that message** (swipe right). Your answer goes back to him.
-- `edit PS-42` — pull a list back to change it.
-- **After approval you get one signed challan per shop.** Show each at its shop (on the phone or printed).
-  The shop supplies only what is on its challan, on credit. The shopkeeper can scan the QR to check it.
-- **After buying, send a 📷 photo of the shop's bill** (caption "bill", or the bot asks). The bot reads it and checks it
-  against the challan: items not approved, more than approved, rate higher than last time, total not matching.
-  Tap **✅ Record bill** — it goes to Dad and accounts, and the rates are saved for next time.
-  Several pages? Send them one after another within 15 minutes.
-- `dispatch PS-42 Nicobar MV Campbell Bay` — another way to record a dispatch, if you didn't post one in the group.
-- `slips` — recent lists · `stock` — stock at all sites
+  Rates and specs are optional; add them when you negotiated one.
+- The bot shows the purchase list **grouped by shop** (each shop = one indent) with the last rate paid and alerts. Tap **📤 Send for approval**.
+- When Sir asks something, **reply to that message** (swipe right). `edit PS-42` pulls a list back to change it.
+
+**Buy — ख़रीदना**
+- After approval, Himani or Krishna prints **one indent per shop**. Take each indent to its shop. Buy **only what is on it**.
+- Bring every **bill / challan** back and give it to **Krishna**. You don't send bill photos any more.
+
+**Dispatch — माल भेजना**
+- When the consignment is loaded, send:
+  `dispatch PS-42 Nicobar MV Campbell Bay AN01F3868`  (all approved items of that list for Nicobar), or
+  `dispatch Nicobar AN01F3868` with the items on the next lines, or a 📷 photo of your loading list.
+- The bot drafts the **Delivery Slip**: every item with its indent, shop and bill. Anything it can't trace (not on an approved indent, more than bought, no bill yet) is marked ⚠️.
+- Send the vehicle number if you forgot it. Tap **✅ Issue slip**. The slip gets its number (DS-0012) and goes to the site engineer; Krishna and the office get a copy.
+- **Print two copies.** One travels with the goods for the engineer to tick and sign.
+
+Commands: `list` · `status` · `slips` · `stock` · `find cement` · `Nicobar: cement 50 bag` (type a requirement)
 
 ---
 
-## Approver — मंज़ूरी देने वाले
+## Sir — approver (मंज़ूरी)
 
-Each purchase list comes as a **PDF + a summary + buttons**, grouped by site. Every line shows the **shop** Abbas chose and the **last rate paid** for that item (from earlier bills and Zoho Books), with an estimated value. Lines with ⚠️ need a look: new shop, more than the site asked for, bought recently, or a quoted price above last time. Items Abbas is *not* buying now (not available, already sent, not needed) are listed at the end.
-हर लिस्ट PDF और सारांश के साथ आएगी — हर आइटम की दुकान और पिछला रेट। ⚠️ वाली लाइन ध्यान से देखें।
-
-**Reply to the slip — स्लिप के मैसेज पर जवाब दें:**
+Each purchase list comes as **a PDF + a summary + buttons**, grouped **by shop**. Every line shows the site, the last rate paid, and ⚠️ alerts (new shop, more than the site asked for, bought recently, rate above last time).
+हर लिस्ट दुकान के हिसाब से आएगी — हर आइटम की साइट और पिछला रेट। ⚠️ वाली लाइन ध्यान से देखें।
 
 | You send — आप भेजें | Result — नतीजा |
 |---|---|
-| **haan** / **yes** / **ok** / **Abbas do it** / tap ✅ | Everything approved — सब मंज़ूर |
+| **haan** / **yes** / **ok** / tap ✅ | Everything approved — सब मंज़ूर |
 | **nahi** / **no** / tap ❌ | Everything rejected — सब नामंज़ूर |
 | **3 nahi** | All approved except line 3 — लाइन 3 छोड़ कर सब मंज़ूर |
-| **only 1 2** / **sirf 1 2** | Only lines 1 and 2 approved — सिर्फ 1 और 2 |
-| Anything else, e.g. *"cement 420 kyun?"* | Sent to Abbas as your question; the slip keeps waiting — अब्बास को सवाल चला जाएगा |
+| **only 1 2** / **sirf 1 2** | Only lines 1 and 2 — सिर्फ 1 और 2 |
+| Anything else, e.g. *"cement 420 kyun?"* | Sent to Abbas as your question — अब्बास को सवाल चला जाएगा |
 
-- For a partial approval (some lines only), the bot asks you to tap **Confirm** once.
-- A 🎙 voice reply also works. The bot shows what it heard and asks you to tap **Confirm**.
-- If several slips are waiting, **reply on the slip's own message** (swipe right on it), or write e.g. `yes PS-42`.
-- `pending` — slips waiting for you. `report` — this month's spending by site and vendor.
+- A partial approval or a voice reply asks you to tap **Confirm** once.
+- On approval, **one purchase indent per shop** is issued with your name, stamp, date and a verification code + QR. Nothing carries your name without your "yes".
+- You only hear about bills that **don't match** your approval (extra item, more quantity, higher rate) and about **short deliveries**. Clean bills don't disturb you.
+- `pending` — lists waiting · `report` — this month's spend · `status` — the pipeline · `records` — the records page
 
-When you approve, the list and **one challan per shop** are issued with **your name, initials stamp, date and a verification code**. Shops supply on credit only against these challans. Without your "yes", nothing carries your name.
+---
 
-When Abbas records a shop's bill, you get it **checked against your approval**: anything extra, more than approved, or a higher rate is marked ⚠️. Krishna and Himani (accounts) get the same copy.
+## Krishna — accounts (हिसाब)
 
-In the group you no longer need to write "Abbas do it" for every item. Approve the slip instead; that is where you see the price.
-आपकी "हाँ" के बिना किसी स्लिप पर आपका नाम नहीं आता।
+1. Abbas or Vijay hand you the shop's **bill / challan**. Send a 📷 **photo** of it to the Purchase Desk (or type it: `Bill 5120` and the lines).
+2. The bot matches it to the approved indent and shows each line: ✅ matches, or ⚠️ not on the indent / more than approved / rate above last time / total doesn't add up. Tap **✅ Record bill**.
+   Problems go to Abbas and Sir automatically.
+3. Enter it in Tally, then **reply to the bot's message with the Tally voucher number** (or send `tally BL-12 P-345`). The bot warns if the same voucher was used before.
+4. You receive every **Delivery Slip** — check that what left matches what you recorded.
+
+Commands: `report` — spend and credit by shop · `status` · `find Om Traders` · `records`
+
+---
+
+## Vijay — buyer
+
+Collect the printed indents at the office. At each shop, hand over its indent, buy **only what is on it**, and bring the shop's **bill or challan back to Krishna**. You get a short message when indents are ready.
+
+---
+
+## Shivank (and anyone overseeing) — records
+
+- Each stage sends you **one line** with buttons: list sent for approval, approved, bill recorded, delivery slip issued, delivery received (and verified once the signed slip comes). New requisitions come in the evening summary and on the records page, not one message each.
+- `status` — counts at every stage: waiting for decision, waiting for approval, indents not billed, bills without Tally voucher, bought not dispatched, in transit, received.
+- `records` (or the **🔗 Records** button) opens the **records page**, a private link for you only:
+  - **Where everything stands** — the same counts, plus **Needs attention** (anything stuck too long)
+  - **Search** — item, site, shop, vehicle number, PS-0042, PS-0042-1, BL-0007, DS-0003, N17, with a date range
+  - Tap an item → its **full record**: requisition (with the original message), purchase list, approval and indent, shop bill and Tally voucher, delivery slip and vehicle, and the **signed copy from site**. Every PDF and photo opens from there.
+- Every evening: a summary with the pipeline and a records link.
+
+**If someone says "it never reached site":** search the item or the DS number, open it, and show the six steps.
 
 ---
 
 ## Video script outline (Hindi, 2–3 minutes per person)
 
 1. Everyone: save the Purchase Desk number and send "hi" (show the help reply).
-2. Engineers: keep posting in the group; when the 🚚 message comes, tap "All received" (or "Short/damaged" and type `1-45`).
-3. Abbas: forward a group requirement to the bot; type `list`; send a voice note saying which shop for each item, one "nahi mila", one "already sent" → Send.
-4. Dad: open the PDF (shop and last rate per line), reply "haan", then show the signed challans with his name and stamp.
-5. Abbas: show a challan at the shop; after buying, send the photo of the bill → Record bill. Dad and accounts get it checked.
+2. Office: forward a group post → tap **Full list** → print. Later tap **Indents** → print.
+3. Abbas: voice note with shops / skip / rates → **Send for approval**. Later: `dispatch PS-42 Nicobar AN01F3868` → **Issue slip** → print two copies.
+4. Sir: open the PDF, reply "haan" or "3 nahi".
+5. Krishna: photo of a bill → **Record bill** → reply with the Tally voucher number.
+6. Engineers: tick and sign the Delivery Slip, send its photo, tap **Correct**.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import timedelta
 
 from . import clock
@@ -162,17 +163,47 @@ def load_dispatch(db: DB, dispatch_id: int) -> Dispatch | None:
     d = db.one("SELECT * FROM dispatches WHERE id = ?", (dispatch_id,))
     if not d:
         return None
-    items = [
-        DispatchItem(id=i["id"], line_no=i["line_no"], name=i["name"], item_key=i["item_key"], qty=i["qty"],
-                     unit=i["unit"], slip_line_id=i["slip_line_id"], slip_no=i["slip_no"],
-                     stock_item=bool(i["stock_item"]), received_qty=i["received_qty"])
-        for i in db.q(
-            "SELECT di.*, s.slip_no FROM dispatch_items di LEFT JOIN slip_lines sl ON sl.id = di.slip_line_id "
-            "LEFT JOIN slips s ON s.id = sl.slip_id WHERE di.dispatch_id = ? ORDER BY di.line_no", (dispatch_id,))
-    ]
+    items = []
+    for i in db.q(
+            "SELECT di.*, s.slip_no, c.challan_no, c.vendor FROM dispatch_items di "
+            "LEFT JOIN slip_lines sl ON sl.id = di.slip_line_id LEFT JOIN slips s ON s.id = sl.slip_id "
+            "LEFT JOIN challans c ON c.id = sl.challan_id WHERE di.dispatch_id = ? ORDER BY di.line_no", (dispatch_id,)):
+        items.append(DispatchItem(
+            id=i["id"], line_no=i["line_no"], name=i["name"], item_key=i["item_key"], qty=i["qty"], unit=i["unit"],
+            slip_line_id=i["slip_line_id"], slip_no=i["slip_no"], stock_item=bool(i["stock_item"]),
+            received_qty=i["received_qty"], flags=[Flag(**f) for f in json.loads(i["flags"] or "[]")],
+            remark=i["remark"] or "", indent_no=i["challan_no"], vendor=i["vendor"],
+            bill_refs=bill_refs_for_line(db, i["slip_line_id"]) if i["slip_line_id"] else []))
     return Dispatch(id=d["id"], dispatch_no=d["dispatch_no"], site_code=d["site_code"], carrier=d["carrier"],
                     note=d["note"], created_by=d["created_by"], created_at=d["created_at"], status=d["status"],
-                    received_at=d["received_at"], received_by=d["received_by"], items=items)
+                    received_at=d["received_at"], received_by=d["received_by"], items=items,
+                    vehicle_no=d["vehicle_no"] or "", issued_at=d["issued_at"], signature=d["signature"],
+                    verify_code=d["verify_code"], pdf_path=d["pdf_path"],
+                    signed_media=json.loads(d["signed_media"] or "[]"), receipt_note=d["receipt_note"] or "")
+
+
+def dispatch_by_number(db: DB, dispatch_no: str) -> Dispatch | None:
+    row = db.one("SELECT id FROM dispatches WHERE UPPER(dispatch_no) = UPPER(?)", (dispatch_no,))
+    return load_dispatch(db, row["id"]) if row else None
+
+
+def bill_refs_for_line(db: DB, slip_line_id: int) -> list[str]:
+    """Recorded shop bills that billed this approved line."""
+    return [r["bill_ref"] for r in db.q(
+        "SELECT DISTINCT b.bill_ref FROM bill_lines bl JOIN bills b ON b.id = bl.bill_id "
+        "WHERE bl.slip_line_id = ? AND b.status = 'RECORDED' ORDER BY b.id", (slip_line_id,))]
+
+
+def draft_dispatches(db: DB, phone: str) -> list[Dispatch]:
+    return [load_dispatch(db, r["id"]) for r in db.q(
+        "SELECT id FROM dispatches WHERE created_by = ? AND status = 'DRAFT' ORDER BY id", (phone,))]
+
+
+def unsigned_receipts(db: DB, site_code: str, since: str) -> list[Dispatch]:
+    """Deliveries the site confirmed without sending a photo of the signed slip."""
+    return [load_dispatch(db, r["id"]) for r in db.q(
+        "SELECT id FROM dispatches WHERE site_code = ? AND status = 'RECEIVED' AND signed_media = '[]' "
+        "AND received_at >= ? AND issued_at IS NOT NULL ORDER BY id", (site_code, since))]
 
 
 def open_dispatches(db: DB, site_code: str) -> list[Dispatch]:
@@ -184,7 +215,8 @@ def undispatched_lines(db: DB, site_code: str, slip_id: int | None = None) -> li
     """Approved slip lines for a site that haven't been sent yet."""
     sql = ("SELECT sl.id, sl.name, sl.item_key, sl.qty, sl.unit, sl.vendor, s.slip_no FROM slip_lines sl "
            "JOIN slips s ON s.id = sl.slip_id WHERE sl.site_code = ? AND sl.status = 'APPROVED' AND sl.action = 'BUY' "
-           "AND sl.received_qty IS NULL AND NOT EXISTS (SELECT 1 FROM dispatch_items di WHERE di.slip_line_id = sl.id)")
+           "AND sl.received_qty IS NULL AND NOT EXISTS (SELECT 1 FROM dispatch_items di JOIN dispatches d "
+           "ON d.id = di.dispatch_id WHERE di.slip_line_id = sl.id AND d.status IN ('OPEN','RECEIVED'))")
     params: list = [site_code]
     if slip_id is not None:
         sql += " AND s.id = ?"
@@ -264,7 +296,16 @@ def load_bill(db: DB, bill_id: int) -> Bill | None:
                 vendor=b["vendor"], printed_vendor=b["printed_vendor"], vendor_bill_no=b["vendor_bill_no"], bill_date=b["bill_date"], status=b["status"],
                 tax_total=b["tax_total"], grand_total=b["grand_total"], media=json.loads(b["media"]),
                 unclear=json.loads(b["unclear"]), submitted_by=b["submitted_by"], created_at=b["created_at"],
-                recorded_at=b["recorded_at"], lines=lines)
+                recorded_at=b["recorded_at"], lines=lines, tally_ref=b["tally_ref"] or "")
+
+
+def bill_by_ref(db: DB, ref: str) -> Bill | None:
+    """'BL-0004', 'BL-4' or '4'."""
+    m = re.search(r"(\d+)\s*$", ref)
+    if not m:
+        return None
+    row = db.one("SELECT id FROM bills WHERE bill_ref = ?", (f"BL-{int(m.group(1)):04d}",))
+    return load_bill(db, row["id"]) if row else None
 
 
 def draft_bill_id(db: DB, phone: str) -> int | None:
@@ -274,6 +315,9 @@ def draft_bill_id(db: DB, phone: str) -> int | None:
 
 def credit_by_vendor(db: DB, since: str) -> list[tuple[str, float, int]]:
     """Recorded shop bills since a date: (vendor, total, number of bills), largest first."""
-    rows = db.q("SELECT vendor, SUM(grand_total) AS t, COUNT(*) AS n FROM bills WHERE status = 'RECORDED' "
-                "AND recorded_at >= ? GROUP BY vendor ORDER BY t DESC", (since,))
+    # A typed bill has no grand total: its lines plus tax stand in for it.
+    total = ("CASE WHEN b.grand_total > 0 THEN b.grand_total ELSE b.tax_total + "
+             "(SELECT COALESCE(SUM(bl.amount), 0) FROM bill_lines bl WHERE bl.bill_id = b.id) END")
+    rows = db.q(f"SELECT b.vendor, SUM({total}) AS t, COUNT(*) AS n FROM bills b WHERE b.status = 'RECORDED' "
+                "AND b.recorded_at >= ? GROUP BY b.vendor ORDER BY t DESC", (since,))
     return [(r["vendor"], round(r["t"], 2), r["n"]) for r in rows]
