@@ -78,6 +78,7 @@ class ParsedSlipLine:
     lump_sum: float = 0.0
     action: str = "BUY"   # BUY, PENDING (not available now), SENT (already sent), DROP (not needed)
     remark: str = ""
+    company: str = ""     # code of the company buying it (KEC, KC), "" if he didn't say
 
 
 @dataclass
@@ -107,6 +108,8 @@ class BillParse:
     tax_total: float = 0.0
     grand_total: float = 0.0
     unclear: list[str] = field(default_factory=list)
+    buyer: str = ""        # who the bill is made out to (Bill to / M/s / Buyer), as printed
+    buyer_gstin: str = ""
 
 
 @dataclass
@@ -162,7 +165,8 @@ class Parser(Protocol):
     def parse_requisition(self, text: str, site_name: str, known_items: list[str],
                           current: list[ParsedItem] | None = None, images: list[tuple[bytes, str]] | None = None) -> ReqParse: ...
     def parse_slip(self, text: str, open_items: list[dict], vendors: list[str], sites: list[tuple[str, str]],
-                   known_items: list[str], current: list[ParsedSlipLine] | None = None) -> SlipParse: ...
+                   known_items: list[str], current: list[ParsedSlipLine] | None = None,
+                   companies: list[tuple[str, str, tuple[str, ...]]] | None = None) -> SlipParse: ...
     def parse_dispatch(self, text: str, open_lines: list[dict],
                        images: list[tuple[bytes, str]] | None = None) -> DispatchParse: ...
     def parse_receipt(self, text: str, lines: list[dict]) -> list[QtyLine]: ...
@@ -208,10 +212,11 @@ For each line:
 - rate: per unit in rupees if stated, including a negotiated or agreed price ("380 pe fix hua", "rate 62/kg"; "62/kg" with qty in mt -> rate per mt = 62000), else 0.
 - lump_sum: total rupees for the line if he gives a total instead of a rate, else 0.
 - remark: as described above for PENDING / SENT / DROP; for BUY any specification or instruction he adds about the purchase ("brand Supreme", "ISI mark only", "20 ft length", "urgent"), else "". A changed quantity goes in qty, not in remark.
+- company: for BUY lines, the code of the company the purchase is for, from COMPANIES ("" when COMPANIES is not given or he doesn't say). He may say it once for the whole note ("sab Kailash Construction ke liye"), for a group ("KEC: N1 N2 Om Traders, N3 Hira"), per line ("N4 Om Traders KC"), or by site ("Nicobar wale KC ke, baaki Engineering ke"). Company names are never shops: "Kailash Construction" is not a vendor. "" for PENDING / SENT / DROP.
 - unclear: only parts of the note you could not place at all. A PENDING / SENT / DROP item is not unclear - put the reason in remark.
 - note: "" for a new plan.
 
-When CURRENT PLAN is given, the note edits it (change shop, mark an item not available, add or remove lines). Return the complete updated list and summarise the change in note."""
+When CURRENT PLAN is given, the note edits it (change shop, change company, mark an item not available, add or remove lines). Keep each line's company unless he changes it. Return the complete updated list and summarise the change in note."""
 
 _RATE_MATCH_SYSTEM = """A construction company compares each item it is about to buy with what it paid last time. For each ITEM, choose the PAST PURCHASE that is the same item: same material and the same size, grade or specification. Sizes must match exactly (20 mm is not 25 mm; 20x15 is not 20x20). Different wording is fine ("TMT bar 12mm" = "Saria 12 mm", "Male adapter" = "Male adaptor"), and so is a different brand of the identical item. If none of the candidates is the same item, answer 0. Never guess."""
 
@@ -225,6 +230,8 @@ Extract:
   slip_line_id: if the item is one of APPROVED CHALLAN LINES (same item and size), that line's id, else 0. Never match two bill lines to one challan line unless the bill clearly splits it.
 - tax_total: total GST/tax on the bill, 0 if none shown.
 - grand_total: the bill's final total, 0 if not readable.
+- buyer: the customer the bill is made out to ("Bill to", "M/s", "Buyer", "Party", "Name"), as written; "" if none. This is the buying company, not the shop.
+- buyer_gstin: the customer's GSTIN if printed (15 characters), else "". Never the shop's own GSTIN.
 - unclear: anything you could not read with confidence (quote it briefly)."""
 
 _DISPATCH_SYSTEM = """The logistics manager of a construction company in the Andaman & Nicobar Islands reports a dispatch to a site: a caption, and often a photo of a handwritten list of what was sent (or a photo of the parcel / vehicle).
@@ -293,9 +300,10 @@ SLIP_SCHEMA = {
                 "rate": {"type": "number"},
                 "lump_sum": {"type": "number"},
                 "remark": {"type": "string"},
+                "company": {"type": "string"},
             },
             "required": ["ref", "site_code", "name", "item_key", "qty", "unit", "action", "vendor", "rate", "lump_sum",
-                         "remark"],
+                         "remark", "company"],
             "additionalProperties": False,
         }},
         "unclear": {"type": "array", "items": {"type": "string"}},
@@ -339,9 +347,12 @@ BILL_SCHEMA = {
         }},
         "tax_total": {"type": "number"},
         "grand_total": {"type": "number"},
+        "buyer": {"type": "string"},
+        "buyer_gstin": {"type": "string"},
         "unclear": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["vendor", "bill_no", "bill_date", "lines", "tax_total", "grand_total", "unclear"],
+    "required": ["vendor", "bill_no", "bill_date", "lines", "tax_total", "grand_total", "buyer", "buyer_gstin",
+                 "unclear"],
     "additionalProperties": False,
 }
 DISPATCH_SCHEMA = {
@@ -471,7 +482,7 @@ class ClaudeParser:
             unclear=d["unclear"], needed_by=d["needed_by"], urgent=bool(d["urgent"]), note=d["note"],
         )
 
-    def parse_slip(self, text, open_items, vendors, sites, known_items, current=None):
+    def parse_slip(self, text, open_items, vendors, sites, known_items, current=None, companies=None):
         req_lines = "\n".join(
             f"{it['ref']} | site={it['site_code']} | {it['name']} | {it['qty']:g} {it['unit']} | key={it['item_key']}"
             for it in open_items) or "(none)"
@@ -481,10 +492,13 @@ class ClaudeParser:
             f"KNOWN ITEM KEYS: {', '.join(known_items) or '(none)'}",
             f"OPEN REQUIREMENTS:\n{req_lines}",
         ]
+        if companies:
+            parts.insert(1, "COMPANIES: " + "; ".join(f"{code} = {name} (also said as: {', '.join(aliases)})"
+                                                      for code, name, aliases in companies))
         if current:
             parts.append("CURRENT PLAN:\n" + "\n".join(
                 f"{i}. ref={l.ref or '-'} | site={l.site_code} | {l.name} | {l.qty:g} {l.unit} | {l.action} | "
-                f"shop={l.vendor or '-'} | rate {l.rate:g} | remark={l.remark or '-'}"
+                f"shop={l.vendor or '-'} | rate {l.rate:g} | remark={l.remark or '-'} | company={l.company or '-'}"
                 for i, l in enumerate(current, 1)))
         parts.append(f"NOTE:\n{text}")
         d = self._call(_SLIP_SYSTEM, [{"type": "text", "text": "\n\n".join(parts)}], SLIP_SCHEMA)
@@ -494,7 +508,8 @@ class ClaudeParser:
                                   qty=float(l["qty"]), unit=norm_unit(l["unit"]), vendor=l["vendor"].strip(),
                                   rate=max(0.0, float(l["rate"])), lump_sum=max(0.0, float(l["lump_sum"])),
                                   action=l["action"] if l["action"] in ("BUY", "PENDING", "SENT", "DROP") else "BUY",
-                                  remark=l["remark"].strip())
+                                  remark=l["remark"].strip(),
+                                  company=_known_code(l.get("company", ""), companies))
                    for l in d["lines"]],
             unclear=d["unclear"], note=d["note"],
         )
@@ -535,7 +550,8 @@ class ClaudeParser:
                                   amount=max(0.0, float(l["amount"])), slip_line_id=int(l["slip_line_id"]))
                    for l in d["lines"] if l["name"].strip()],
             tax_total=max(0.0, float(d["tax_total"])), grand_total=max(0.0, float(d["grand_total"])),
-            unclear=d["unclear"],
+            unclear=d["unclear"], buyer=d.get("buyer", "").strip(),
+            buyer_gstin=re.sub(r"\s", "", d.get("buyer_gstin", "")).upper(),
         )
 
     def match_rates(self, items):
@@ -607,6 +623,45 @@ _BILL_LINE = re.compile(
 )
 
 
+_FILLER_WORDS = {"sab", "sabhi", "saare", "sare", "all", "everything", "items", "item", "list", "purchase", "indent",
+                 "kharid", "kharidna", "lena", "hai", "the", "is", "this", "these", "for", "company", "co", "ye", "yeh",
+                 "ke", "liye", "lie", "ka", "ki", "naam", "account", "khate", "se", "pe", "par", "mein", "me", "under",
+                 "below", "niche", "neeche", "wale", "wala", "baaki", "rest", "of", "to", "in"}
+
+
+def _only_filler(text: str) -> bool:
+    return all(w in _FILLER_WORDS for w in re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def _strip_company(line: str, companies: list[tuple[str, str, tuple[str, ...]]], vendors: list[str]) -> tuple[str, str]:
+    """('KC', the line without 'Kailash Construction ke liye') - shop names are masked first, so 'Andaman
+    Construction Stores' stays a shop."""
+    if not companies:
+        return "", line
+    masked = line.lower()
+    for v in sorted({v.lower() for v in vendors if v}, key=len, reverse=True):
+        masked = re.sub(rf"(?<![a-z0-9]){re.escape(v)}(?![a-z0-9])", lambda m: "#" * len(m.group(0)), masked)
+    pairs = sorted(((a.lower(), code) for code, _, aliases in companies for a in aliases if a), key=lambda x: -len(x[0]))
+    for alias, code in pairs:
+        m = re.search(rf"(?:\b(?:for|company)\s*:?\s*)?(?<![a-z0-9#]){re.escape(alias)}(?![a-z0-9#])"
+                      r"(?:\s+(?:company|co)\b)?(?:\s+(?:ke|ka|ki)\s+(?:liye|lie|naam|account|khate)\b"
+                      r"(?:\s+(?:se|pe|par|mein|me)\b)?)?\s*:?", masked)
+        if m:
+            left, right = line[:m.start()].split(), line[m.end():].split()
+            while left and left[-1].lower().strip(",:-") in _FILLER_WORDS:  # "... sab | Kailash Construction"
+                left.pop()
+            while right and right[0].lower().strip(",:-") in _FILLER_WORDS:
+                right.pop(0)
+            return code, " ".join(left + right).strip(" ,-")
+    return "", line
+
+
+def _known_code(code: str, companies) -> str:
+    """Claude's company code, kept only if it is one of ours."""
+    c = (code or "").strip().upper()
+    return c if c and any(c == k.upper() for k, _, _ in companies or []) else ""
+
+
 def _expand_refs(refs: str) -> list[str]:
     out: list[str] = []
     for m in re.finditer(r"([a-z])(\d+)(?:\s*(?:-|to|se)\s*([a-z])?(\d+))?", refs, re.IGNORECASE):
@@ -670,13 +725,30 @@ class RuleParser:
         return ReqParse(items=items, unclear=unclear, urgent=urgent,
                         note="list updated" if current else "")
 
-    def parse_slip(self, text, open_items, vendors, sites, known_items, current=None):
-        """'N1 N2 Om Traders', 'N3-N5 Hira 62', 'N6 not available at Om', 'N7 already sent MV Campbell Bay'."""
+    def parse_slip(self, text, open_items, vendors, sites, known_items, current=None, companies=None):
+        """'N1 N2 Om Traders', 'N3-N5 Hira 62', 'N6 not available at Om', 'N7 already sent MV Campbell Bay'.
+        A company may head a group of lines ('Kailash Construction ke liye:'), or end one ('N4 Om Traders KC')."""
         by_ref = {it["ref"].upper(): it for it in open_items}
         lines = list(current or [])
+        before = {l.ref: l.company for l in lines if l.ref}
         unclear: list[str] = []
+        ctx, mentioned, added = "", set(), []
         for raw in [p.strip() for p in re.split(r"[\n;]", text) if p.strip()]:
+            code, raw = _strip_company(raw, companies or [], vendors)
+            if code:
+                mentioned.add(code)
+                if _only_filler(raw):
+                    ctx = code  # a heading: applies to the lines after it
+                    continue
             m = _SLIP_REFS.match(raw)
+            if m and code and not m.group("rest").strip():  # "N2 N3 KC": change the company of those lines
+                for ref in _expand_refs(m.group("refs")):
+                    hit = next((l for l in lines if l.ref == ref and l.action == "BUY"), None)
+                    if hit:
+                        hit.company = code
+                    else:
+                        unclear.append(f"{ref}: not on this list")
+                continue
             if not m or not m.group("rest").strip():
                 unclear.append(raw)
                 continue
@@ -699,9 +771,15 @@ class RuleParser:
                     unclear.append(f"{ref}: not an open requirement")
                     continue
                 lines = [l for l in lines if l.ref != ref]
+                co = (code or ctx or before.get(ref, "")) if action == "BUY" else ""
                 lines.append(ParsedSlipLine(ref=ref, site_code=it["site_code"], name=it["name"], item_key=it["item_key"],
                                             qty=it["qty"], unit=it["unit"], vendor=vendor, rate=rate, action=action,
-                                            remark=remark))
+                                            remark=remark, company=co))
+                added.append(lines[-1])
+        if len(mentioned) == 1:  # one company named anywhere ("... sab KC ke liye"): it is for all his lines
+            for l in added:
+                if l.action == "BUY" and not l.company:
+                    l.company = next(iter(mentioned))
         return SlipParse(lines=lines, unclear=unclear, note="plan updated" if current else "")
 
     def parse_bill(self, text, images, challan_lines):
@@ -710,9 +788,16 @@ class RuleParser:
         unclear: list[str] = []
         bill_no = ""
         total = 0.0
+        buyer = gstin = ""
         used: set[int] = set()
         for raw in [p.strip() for p in re.split(r"[\n;]", text or "") if p.strip()]:
             low = raw.lower()
+            if m := re.match(r"^(?:bill(?:ed)?\s+to|m/s|buyer|party)\s*[:\-]?\s*(.+)$", raw, re.IGNORECASE):
+                buyer = m.group(1).strip()
+                if g := re.search(r"\b(\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9])\b", buyer.upper()):
+                    gstin = g.group(1)
+                    buyer = buyer[:g.start()].strip(" ,-") or buyer
+                continue
             if m := re.match(r"^(?:bill|invoice|memo)\s*(?:no\.?|number|#)?\s*[:\-]?\s*(\S+)$", low):
                 bill_no = m.group(1).upper()
                 continue
@@ -737,7 +822,8 @@ class RuleParser:
                                         slip_line_id=match["id"] if match else 0))
         if images and not lines:
             unclear.append("Reading bill photos needs the Claude API key. Type the bill as lines like: Cement 50 bag 410")
-        return BillParse(vendor="", bill_no=bill_no, bill_date="", lines=lines, grand_total=total, unclear=unclear)
+        return BillParse(vendor="", bill_no=bill_no, bill_date="", lines=lines, grand_total=total, unclear=unclear,
+                         buyer=buyer, buyer_gstin=gstin)
 
     def match_rates(self, items):
         out: dict[int, int] = {}

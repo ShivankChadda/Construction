@@ -115,10 +115,10 @@ def make_settings(tmp_path, **kw) -> Settings:
 
 @pytest.fixture
 def make_chat(tmp_path):
-    def _make(parser=None, wa=None, **settings_kw):
+    def _make(parser=None, wa=None, roster=None, **settings_kw):
         settings = make_settings(tmp_path, **settings_kw)
         wa = wa or FakeWhatsApp()
-        bot = Bot(settings, DB(settings.database_path), roster_from_dict(ROSTER), wa, parser or RuleParser(),
+        bot = Bot(settings, DB(settings.database_path), roster_from_dict(roster or ROSTER), wa, parser or RuleParser(),
                   ScriptedSpeech(), Signer(settings.signing_key), None)
         return Chat(bot, wa)
 

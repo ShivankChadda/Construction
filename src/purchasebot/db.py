@@ -105,7 +105,8 @@ CREATE TABLE IF NOT EXISTS slip_lines (
   action TEXT NOT NULL DEFAULT 'BUY',      -- BUY; or PENDING / SENT / DROP: noted on the list, not for approval
   remark TEXT NOT NULL DEFAULT '',
   last_rate_name TEXT,                     -- the past item the last rate was matched to
-  challan_id INTEGER REFERENCES challans(id)
+  challan_id INTEGER REFERENCES challans(id),
+  company TEXT NOT NULL DEFAULT ''          -- code of the company buying it (KEC, KC): decides the indent and the bill
 );
 
 -- One signed purchase order per shop, made when a slip is approved. Carries no prices.
@@ -114,6 +115,7 @@ CREATE TABLE IF NOT EXISTS challans (
   challan_no TEXT UNIQUE NOT NULL,         -- PS-0007-1
   slip_id INTEGER NOT NULL REFERENCES slips(id),
   vendor TEXT NOT NULL,
+  company TEXT NOT NULL DEFAULT '',        -- the buying company: the shop bills this company
   status TEXT NOT NULL DEFAULT 'OPEN',     -- OPEN, PART_BILLED, BILLED, CANCELLED
   signature TEXT,
   verify_code TEXT,
@@ -143,7 +145,9 @@ CREATE TABLE IF NOT EXISTS bills (
   recorded_at TEXT,
   drive_link TEXT,
   tally_ref TEXT NOT NULL DEFAULT '',      -- Tally voucher number accounts entered it under
-  tally_at TEXT
+  tally_at TEXT,
+  buyer TEXT NOT NULL DEFAULT '',          -- who the bill is made out to, as printed
+  buyer_gstin TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS bill_lines (
@@ -311,8 +315,10 @@ class DB:
     _ADDED_COLUMNS = {
         "req_items": [("note", "TEXT NOT NULL DEFAULT ''")],
         "slip_lines": [("action", "TEXT NOT NULL DEFAULT 'BUY'"), ("remark", "TEXT NOT NULL DEFAULT ''"),
-                       ("last_rate_name", "TEXT"), ("challan_id", "INTEGER")],
-        "bills": [("tally_ref", "TEXT NOT NULL DEFAULT ''"), ("tally_at", "TEXT")],
+                       ("last_rate_name", "TEXT"), ("challan_id", "INTEGER"), ("company", "TEXT NOT NULL DEFAULT ''")],
+        "challans": [("company", "TEXT NOT NULL DEFAULT ''")],
+        "bills": [("tally_ref", "TEXT NOT NULL DEFAULT ''"), ("tally_at", "TEXT"), ("buyer", "TEXT NOT NULL DEFAULT ''"),
+                  ("buyer_gstin", "TEXT NOT NULL DEFAULT ''")],
         "dispatches": [("vehicle_no", "TEXT NOT NULL DEFAULT ''"), ("issued_at", "TEXT"), ("signature", "TEXT"),
                        ("verify_code", "TEXT"), ("pdf_path", "TEXT"), ("signed_media", "TEXT NOT NULL DEFAULT '[]'"),
                        ("receipt_note", "TEXT NOT NULL DEFAULT ''")],

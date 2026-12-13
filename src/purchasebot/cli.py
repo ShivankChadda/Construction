@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import logging
+import re
 import sys
 import tempfile
 from datetime import timedelta
@@ -32,6 +33,14 @@ def main(argv: list[str] | None = None) -> None:
     per.add_argument("--monitor", action=argparse.BooleanOptionalAction, default=None,
                      help="oversees the whole process (morning list of anything stuck)")
     per.add_argument("--roster", help="roster file (default ROSTER_PATH)")
+    co = sub.add_parser("company", help="add a buying company to the roster, or change its GSTIN / address / sites")
+    co.add_argument("name", help='e.g. "Kailash Construction", or a code such as KC')
+    co.add_argument("--code", help="short code used in messages, e.g. KC (default: the initials)")
+    co.add_argument("--gstin", help="GSTIN printed on its indents; the shop's bill must carry it")
+    co.add_argument("--address", help="address printed on its indents")
+    co.add_argument("--sites", help="site codes whose purchases are usually for this company, e.g. DIG,KAM "
+                                    "(a check only: the bot flags an item bought for the other company)")
+    co.add_argument("--roster", help="roster file (default ROSTER_PATH)")
     zs = sub.add_parser("zoho-sync", help="copy past purchase rates from Zoho Books now")
     zs.add_argument("--days", type=int, default=None, help="how far back to read bills (default ZOHO_SYNC_DAYS)")
     nums = sub.add_parser("wa-numbers", help="list the WhatsApp numbers the token can use, with their Phone number IDs")
@@ -66,6 +75,8 @@ def main(argv: list[str] | None = None) -> None:
         _check(get_settings())
     elif args.cmd == "person":
         _person(args.roster or get_settings().roster_path, args)
+    elif args.cmd == "company":
+        _company(args.roster or get_settings().roster_path, args)
     elif args.cmd == "zoho-sync":
         _zoho_sync(get_settings(), args.days)
     elif args.cmd == "wa-numbers":
@@ -96,6 +107,9 @@ def _check(settings: Settings) -> None:
     try:
         r = load_roster(resolve_roster_path(settings))
         print(f"✔ roster: {len(r.sites)} sites, {len(r.people)} people, {len(r.vendors)} vendors")
+        for c in r.companies:
+            sites = ", ".join(s.code for s in r.sites if s.company == c.code)
+            print(f"    company   {c.code:5} {c.name:30} GSTIN {c.gstin or '(none)'}{'  sites ' + sites if sites else ''}")
         for p in r.people:
             print(f"    {p.role:9} {p.name:22} {p.short_phone} {p.site}{'  (monitor)' if p.monitor else ''}")
     except Exception as e:
@@ -114,33 +128,73 @@ def _check(settings: Settings) -> None:
     sys.exit(0 if ok else 1)
 
 
-def _person(path: str, args) -> None:
-    """Edit config/roster.yaml in place (same file, same owner); nothing is written unless the result loads."""
-    from .roster import load_roster, set_person
+def _edit_roster(path: str, change) -> object:
+    """Edit config/roster.yaml in place (same file, same owner); nothing is written unless the result loads.
+    change(text) returns the new text and may load it (via the function it is given) to look things up."""
+    from .roster import load_roster
 
     target = Path(path)
     if not target.exists():
         sys.exit(f"✘ {target} not found")
     old = target.read_text(encoding="utf-8")
-    try:
-        new = set_person(old, args.name, role=args.role, phone=args.phone, site=args.site, monitor=args.monitor)
+
+    def loads(text: str):
         with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as tmp:
-            tmp.write(new)
-        roster = load_roster(tmp.name)
+            tmp.write(text)
+        try:
+            return load_roster(tmp.name)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+    try:
+        new = change(old, loads)
+        roster = loads(new)
     except (ValueError, KeyError) as e:
         sys.exit(f"✘ Not changed: {e}")
-    finally:
-        if "tmp" in locals():
-            Path(tmp.name).unlink(missing_ok=True)
-    p = next(x for x in roster.people if x.name.lower() == args.name.strip().lower())
     try:
         target.with_name(target.name + ".bak").write_text(old, encoding="utf-8")
     except OSError:
         pass
     with open(target, "w", encoding="utf-8") as f:  # in place, so the file keeps its owner
         f.write(new)
+    return roster
+
+
+def _person(path: str, args) -> None:
+    from .roster import set_person
+
+    roster = _edit_roster(path, lambda text, _: set_person(
+        text, args.name, role=args.role, phone=args.phone, site=args.site, monitor=args.monitor))
+    p = next(x for x in roster.people if x.name.lower() == args.name.strip().lower())
     extra = f" · site {p.site}" if p.site else ""
     print(f"✔ {p.name}: {p.role}{' (monitor)' if p.monitor else ''} · {p.short_phone}{extra}")
+    print("  Restart the bot for it to take effect.")
+
+
+def _company(path: str, args) -> None:
+    from .roster import set_company, set_site_company
+
+    want = args.name.strip().lower()
+
+    def find(roster):
+        return next(c for c in roster.companies if want in (c.name.lower(), c.code.lower())
+                    or (args.code and c.code == args.code.strip().upper()))
+
+    def change(text, loads):
+        text = set_company(text, args.name, code=args.code, gstin=args.gstin, address=args.address)
+        if args.sites:
+            code = find(loads(text)).code
+            for site in [x for x in re.split(r"[,\s]+", args.sites) if x]:
+                text = set_site_company(text, site, code)
+        return text
+
+    roster = _edit_roster(path, change)
+    c = find(roster)
+    sites = ", ".join(s.name for s in roster.sites if s.company == c.code)
+    print(f"✔ {c.name} ({c.code}) · GSTIN {c.gstin or 'not set'}" + (f" · usual sites: {sites}" if sites else ""))
+    if not c.gstin:
+        print("  Add its GSTIN with --gstin so the bot can check that each bill is made out to it.")
+    print(f"  Companies: {', '.join(f'{x.code} = {x.name}' for x in roster.companies)}")
     print("  Restart the bot for it to take effect.")
 
 
@@ -406,10 +460,10 @@ def demo(out: Path) -> None:
     echo("=== 10 Oct: an earlier purchase and its shop bill, so the bot has a last rate ===")
     clock.freeze(t0)
     h.say(office, "Nicobar requirement\nCement OPC 53 grade 40 bags", forwarded=True)
-    h.say(abbas, "N1 Om Traders")
+    h.say(abbas, "N1 Om Traders KEC")
     h.tap(abbas, 1)
     h.say(boss, "yes")
-    h.say(accounts, "Bill 4410\nCement OPC 53 grade 40 bag 395")
+    h.say(accounts, "Bill 4410\nBill to: Kailash Engineering Company\nCement OPC 53 grade 40 bag 395")
     h.tap(accounts, 1)
     h.say(accounts, "TL-4410", quote_last=True)
 
@@ -424,9 +478,14 @@ def demo(out: Path) -> None:
     h.tap(office, 1)
 
     clock.freeze(t0 + timedelta(days=8, hours=2))
-    echo("\n(Abbas tells the bot what was decided - usually a voice note - shops, skips, agreed prices)")
+    echo("\n(Abbas tells the bot what was decided - usually a voice note - shops, skips, agreed prices, and which "
+         "company each purchase is for)")
     h.say(abbas, "N2 N4 Om Traders\nN3 Hira Metals 61000\nK1 Hira Metals\nK2 Sagar Hardware\nD1 Om Traders\n"
                  "D2 nahi mila, next week\nD3 already sent MV Swaraj Dweep")
+    echo("\n(He didn't say the company, so the bot won't let it go for approval. Diglipur's cement is for Kailash "
+         "Construction; he says that, then taps Kailash Engineering for the rest)")
+    h.say(abbas, "D1 Kailash Construction")
+    h.tap(abbas, 1)
     h.tap(abbas, 1)
 
     clock.freeze(t0 + timedelta(days=8, hours=3))
@@ -439,10 +498,14 @@ def demo(out: Path) -> None:
     h.tap(office, 1)
 
     clock.freeze(t0 + timedelta(days=8, hours=6))
-    echo("\n(Abbas buys at Om Traders against its indent and hands the bill to Krishna, who records it)")
-    h.say(accounts, "Bill 5120\nCement OPC 53 grade 50 bag 420\nRiver sand 3 truck 9500\nCement OPC 53 grade 30 bag 420")
+    echo("\n(Abbas buys at Om Traders against its two indents - one per company - and hands both bills to Krishna)")
+    h.say(accounts, "Bill 5120\nBill to: Kailash Engineering Company\nCement OPC 53 grade 50 bag 420\n"
+                    "River sand 3 truck 9500")
     h.tap(accounts, 1)
     h.say(accounts, "TL-5120", quote_last=True)
+    h.say(accounts, "Bill 5121\nBill to: Kailash Construction\nCement OPC 53 grade 30 bag 420")
+    h.tap(accounts, 1)
+    h.say(accounts, "TL-5121", quote_last=True)
 
     clock.freeze(t0 + timedelta(days=9))
     echo("\n(Abbas loads the Nicobar consignment and issues its Delivery Slip)")

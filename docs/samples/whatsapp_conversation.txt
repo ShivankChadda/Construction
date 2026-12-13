@@ -27,13 +27,13 @@ Cement OPC 53 grade 40 bags
       
       If anything is wrong, tell Himani.
 
-Abbas ▶ N1 Om Traders
+Abbas ▶ N1 Om Traders KEC
 
   ⇢ Abbas
       🧾 *PS-0001* — draft
       _1 item to buy · 1 shop = 1 indent · 1 site · by Abbas_
       
-      🏪 *1. OM TRADERS*
+      🏪 *1. OM TRADERS* · 🏢 Kailash Engineering
       *1.* Cement OPC 53 grade (N1) — 40 bag
           📍 Nicobar · no past rate
       _No past rates for these items yet — prices come from the shop bills._
@@ -52,7 +52,7 @@ Abbas ▶ [taps 📤 Send for approval]
       🧾 *PS-0001* — for your approval
       _1 item to buy · 1 shop = 1 indent · 1 site · by Abbas_
       
-      🏪 *1. OM TRADERS*
+      🏪 *1. OM TRADERS* · 🏢 Kailash Engineering
       *1.* Cement OPC 53 grade (N1) — 40 bag
           📍 Nicobar · no past rate
       _No past rates for these items yet — prices come from the shop bills._
@@ -92,10 +92,10 @@ Father's Full Name ▶ yes
   ⇢ Abbas
       ✅ *PS-0001 APPROVED* by Father's Full Name
       Reply: "yes"
-      Verification code: *WFZI-U3RQ-UMEK*
+      Verification code: *B65K-RJFY-EANU*
       
-      *Purchase indents* (one per shop):
-      🏪 *PS-0001-1* Om Traders — 1 item
+      *Purchase indents* (one per shop per company):
+      🏪 *PS-0001-1* Om Traders · 🏢 Kailash Engineering — 1 item
       
       Buy only what is on each indent. Hand the shops' bills to Krishna.
       [1] 🖨 Indents (1)
@@ -116,7 +116,7 @@ Father's Full Name ▶ yes
   ⇢ Vijay
       🖨 ✅ *PS-0001 APPROVED* by Father's Full Name
       1 purchase indent is being printed at the office for you to collect.
-      🏪 *PS-0001-1* Om Traders — 1 item
+      🏪 *PS-0001-1* Om Traders · 🏢 Kailash Engineering — 1 item
       [1] 🖨 Indents (1)
 
   ⇢ Shivank
@@ -136,11 +136,13 @@ Father's Full Name ▶ yes
       ✅ N1 Cement OPC 53 grade 40 bag — approved for purchase
 
 Krishna ▶ Bill 4410
+Bill to: Kailash Engineering Company
 Cement OPC 53 grade 40 bag 395
 
   ⇢ Krishna
       🧾 *Bill BL-0001* — Om Traders (bill no 4410)
       Against indent *PS-0001-1* (Om Traders, approved by Father's Full Name on 10 Oct 2026)
+      🏢 For *Kailash Engineering Company* · bill made out to: Kailash Engineering Company
       
       1. Cement OPC 53 grade — 40 bag × ₹395 = *₹15,800* ✅
       
@@ -156,19 +158,19 @@ Cement OPC 53 grade 40 bag 395
 Krishna ▶ [taps ✅ Record bill]
 
   ⇢ Himani
-      🧾 Purchase records updated: *BL-0001* Om Traders ₹15,800 matches indent PS-0001-1 ✅ (recorded by Krishna)
+      🧾 Purchase records updated: *BL-0001* Om Traders ₹15,800 matches indent PS-0001-1 (Kailash Engineering) ✅ (recorded by Krishna)
       [1] 📄 Bill photo
       [2] 🔗 Records
 
   ⇢ Shivank
-      🧾 Purchase records updated: *BL-0001* Om Traders ₹15,800 matches indent PS-0001-1 ✅ (recorded by Krishna)
+      🧾 Purchase records updated: *BL-0001* Om Traders ₹15,800 matches indent PS-0001-1 (Kailash Engineering) ✅ (recorded by Krishna)
       [1] 📄 Bill photo
       [2] 🔗 Records
 
   ⇢ Krishna
-      ✅ *BL-0001* recorded (Om Traders, ₹15,800, indent PS-0001-1).
+      ✅ *BL-0001* recorded (Om Traders, ₹15,800, indent PS-0001-1 (Kailash Engineering)).
       
-      📒 When it's entered in Tally, reply to this message with the voucher number.
+      📒 When it's entered in Tally under *Kailash Engineering Company*, reply to this message with the voucher number.
 
 Krishna ▶ TL-4410
 
@@ -288,7 +290,7 @@ Himani ▶ [taps 🖨 Full list (A4)]
 
   ⇢ Himani  📄 requirements-all-20261018-1000.pdf  — Material requirement list — all sites, 8 items pending (A4)
 
-(Abbas tells the bot what was decided - usually a voice note - shops, skips, agreed prices)
+(Abbas tells the bot what was decided - usually a voice note - shops, skips, agreed prices, and which company each purchase is for)
 
 Abbas ▶ N2 N4 Om Traders
 N3 Hira Metals 61000
@@ -302,7 +304,7 @@ D3 already sent MV Swaraj Dweep
       🧾 *PS-0002* — draft
       _6 items to buy · 3 shops = 3 indents · 3 sites · by Abbas_
       
-      🏪 *1. OM TRADERS*
+      🏪 *1. OM TRADERS* · ⚠️ _company?_
       *1.* Cement OPC 53 grade (N2) — 50 bag
           📍 Nicobar · last ₹395 (Om Traders, 10 Oct 2026)
           ⚠️ Already bought 40 bag for Nicobar on 10 Oct 2026 (PS-0001)
@@ -311,13 +313,13 @@ D3 already sent MV Swaraj Dweep
       *3.* Cement OPC 53 grade (D1) — 30 bag
           📍 Diglipur · last ₹395 (Om Traders, 10 Oct 2026)
       
-      🏪 *2. HIRA METALS*
+      🏪 *2. HIRA METALS* · ⚠️ _company?_
       *4.* TMT 12mm (N3) — 2 mt
           📍 Nicobar · quoted ₹61,000 = ₹1,22,000 · no past rate
       *5.* Binding wire (K1) — 25 kg
           📍 Kamorta · no past rate
       
-      🏪 *3. SAGAR HARDWARE*
+      🏪 *3. SAGAR HARDWARE* · ⚠️ _company?_
       *6.* Shuttering ply (K2) — 20 sheet
           📍 Kamorta · no past rate
           ⚠️ New shop "Sagar Hardware" — not bought from before
@@ -328,6 +330,109 @@ D3 already sent MV Swaraj Dweep
       📦 D3 Welding goggles — already sent: already sent MV Swaraj Dweep
       
       *By site:* Nicobar (3) · Diglipur (1) · Kamorta (2)
+      ⚠️ *Company not chosen* for 6 items — every indent must be for one company (its GST bill is made out to it).
+      *Est. value: ₹1,53,600* _(+3 items with no past rate)_
+      _Not buying now: 1 not available, 1 already sent_
+
+  ⇢ Abbas
+      *PS-0002* · 6 items · est. ₹1,53,600 · 1 not available, 1 already sent
+      ⚠️ 2 alerts — see the list above
+      
+      🏢 *Which company is this for?* 6 items without a company.
+      Tap one for all of them, or say it per item, e.g. _N2 KC_.
+      [1] Kailash Engineering
+      [2] Kailash Construction
+      [3] 🗑 Discard
+
+(He didn't say the company, so the bot won't let it go for approval. Diglipur's cement is for Kailash Construction; he says that, then taps Kailash Engineering for the rest)
+
+Abbas ▶ D1 Kailash Construction
+
+  ⇢ Abbas
+      _plan updated_
+      
+      🧾 *PS-0002* — draft
+      _6 items to buy · 3 shops, 4 indents (one per shop per company) · 3 sites · by Abbas_
+      
+      🏪 *1. OM TRADERS* · ⚠️ _company?_
+      *1.* Cement OPC 53 grade (N2) — 50 bag
+          📍 Nicobar · last ₹395 (Om Traders, 10 Oct 2026)
+          ⚠️ Already bought 40 bag for Nicobar on 10 Oct 2026 (PS-0001)
+      *2.* River sand (N4) — 3 truck
+          📍 Nicobar · no past rate
+      
+      🏪 *2. OM TRADERS* · 🏢 Kailash Construction
+      *3.* Cement OPC 53 grade (D1) — 30 bag
+          📍 Diglipur · last ₹395 (Om Traders, 10 Oct 2026)
+      
+      🏪 *3. HIRA METALS* · ⚠️ _company?_
+      *4.* TMT 12mm (N3) — 2 mt
+          📍 Nicobar · quoted ₹61,000 = ₹1,22,000 · no past rate
+      *5.* Binding wire (K1) — 25 kg
+          📍 Kamorta · no past rate
+      
+      🏪 *4. SAGAR HARDWARE* · ⚠️ _company?_
+      *6.* Shuttering ply (K2) — 20 sheet
+          📍 Kamorta · no past rate
+          ⚠️ New shop "Sagar Hardware" — not bought from before
+      
+      *Not buying now*
+      📍 Diglipur
+      ⏳ D2 Gitti 20mm — not available: nahi mila, next week _(stays pending)_
+      📦 D3 Welding goggles — already sent: already sent MV Swaraj Dweep
+      
+      *By site:* Nicobar (3) · Diglipur (1) · Kamorta (2)
+      ⚠️ *Company not chosen* for 5 items — every indent must be for one company (its GST bill is made out to it).
+      *Est. value: ₹1,53,600* _(+3 items with no past rate)_
+      _Not buying now: 1 not available, 1 already sent_
+
+  ⇢ Abbas
+      *PS-0002* · 6 items · est. ₹1,53,600 · 1 not available, 1 already sent
+      ⚠️ 2 alerts — see the list above
+      
+      🏢 *Which company is this for?* 5 items without a company.
+      Tap one for those, or say it per item, e.g. _N2 KC_.
+      [1] Kailash Engineering
+      [2] Kailash Construction
+      [3] 🗑 Discard
+
+Abbas ▶ [taps Kailash Engineering]
+
+  ⇢ Abbas
+      _🏢 5 items set to Kailash Engineering Company_
+      
+      🧾 *PS-0002* — draft
+      _6 items to buy · 3 shops, 4 indents (one per shop per company) · 3 sites · by Abbas_
+      
+      🏪 *1. OM TRADERS* · 🏢 Kailash Engineering
+      *1.* Cement OPC 53 grade (N2) — 50 bag
+          📍 Nicobar · last ₹395 (Om Traders, 10 Oct 2026)
+          ⚠️ Already bought 40 bag for Nicobar on 10 Oct 2026 (PS-0001)
+      *2.* River sand (N4) — 3 truck
+          📍 Nicobar · no past rate
+      
+      🏪 *2. OM TRADERS* · 🏢 Kailash Construction
+      *3.* Cement OPC 53 grade (D1) — 30 bag
+          📍 Diglipur · last ₹395 (Om Traders, 10 Oct 2026)
+      
+      🏪 *3. HIRA METALS* · 🏢 Kailash Engineering
+      *4.* TMT 12mm (N3) — 2 mt
+          📍 Nicobar · quoted ₹61,000 = ₹1,22,000 · no past rate
+      *5.* Binding wire (K1) — 25 kg
+          📍 Kamorta · no past rate
+      
+      🏪 *4. SAGAR HARDWARE* · 🏢 Kailash Engineering
+      *6.* Shuttering ply (K2) — 20 sheet
+          📍 Kamorta · no past rate
+          ⚠️ New shop "Sagar Hardware" — not bought from before
+      
+      *Not buying now*
+      📍 Diglipur
+      ⏳ D2 Gitti 20mm — not available: nahi mila, next week _(stays pending)_
+      📦 D3 Welding goggles — already sent: already sent MV Swaraj Dweep
+      
+      *By site:* Nicobar (3) · Diglipur (1) · Kamorta (2)
+      *By company:* Kailash Engineering (5) · Kailash Construction (1)
       *Est. value: ₹1,53,600* _(+3 items with no past rate)_
       _Not buying now: 1 not available, 1 already sent_
 
@@ -344,24 +449,26 @@ Abbas ▶ [taps 📤 Send for approval]
 
   ⇢ Father's Full Name
       🧾 *PS-0002* — for your approval
-      _6 items to buy · 3 shops = 3 indents · 3 sites · by Abbas_
+      _6 items to buy · 3 shops, 4 indents (one per shop per company) · 3 sites · by Abbas_
       
-      🏪 *1. OM TRADERS*
+      🏪 *1. OM TRADERS* · 🏢 Kailash Engineering
       *1.* Cement OPC 53 grade (N2) — 50 bag
           📍 Nicobar · last ₹395 (Om Traders, 10 Oct 2026)
           ⚠️ Already bought 40 bag for Nicobar on 10 Oct 2026 (PS-0001)
       *2.* River sand (N4) — 3 truck
           📍 Nicobar · no past rate
+      
+      🏪 *2. OM TRADERS* · 🏢 Kailash Construction
       *3.* Cement OPC 53 grade (D1) — 30 bag
           📍 Diglipur · last ₹395 (Om Traders, 10 Oct 2026)
       
-      🏪 *2. HIRA METALS*
+      🏪 *3. HIRA METALS* · 🏢 Kailash Engineering
       *4.* TMT 12mm (N3) — 2 mt
           📍 Nicobar · quoted ₹61,000 = ₹1,22,000 · no past rate
       *5.* Binding wire (K1) — 25 kg
           📍 Kamorta · no past rate
       
-      🏪 *3. SAGAR HARDWARE*
+      🏪 *4. SAGAR HARDWARE* · 🏢 Kailash Engineering
       *6.* Shuttering ply (K2) — 20 sheet
           📍 Kamorta · no past rate
           ⚠️ New shop "Sagar Hardware" — not bought from before
@@ -372,6 +479,7 @@ Abbas ▶ [taps 📤 Send for approval]
       📦 D3 Welding goggles — already sent: already sent MV Swaraj Dweep
       
       *By site:* Nicobar (3) · Diglipur (1) · Kamorta (2)
+      *By company:* Kailash Engineering (5) · Kailash Construction (1)
       *Est. value: ₹1,53,600* _(+3 items with no past rate)_
       _Not buying now: 1 not available, 1 already sent_
 
@@ -381,7 +489,7 @@ Abbas ▶ [taps 📤 Send for approval]
       
       Reply *yes* / *haan* to approve all, *no* to reject.
       To drop a line: *3 nahi*. To approve some: *only 1 2*.
-      Once approved, each shop gets its own signed purchase indent (3 indents); the shop's bill is checked against it.
+      Once approved, each shop gets its own signed purchase indent (4 indents); the shop's bill is checked against it.
       Anything else you type goes to logistics as a question.
       [1] ✅ Approve all
       [2] ❌ Reject
@@ -398,15 +506,15 @@ Abbas ▶ [taps 📤 Send for approval]
       📦 D3 Welding goggles — already sent: already sent MV Swaraj Dweep
 
   ⇢ Abbas
-      📤 *PS-0002* (6 items, 3 indents, est. ₹1,53,600) sent to Father's Full Name for approval.
+      📤 *PS-0002* (6 items, 4 indents, est. ₹1,53,600) sent to Father's Full Name for approval.
 
   ⇢ Himani
-      ⏳ *PS-0002* — 3 indents (6 items, est. ₹1,53,600) sent by Abbas to Father's Full Name for approval · ⚠️ 2 alerts.
+      ⏳ *PS-0002* — 4 indents (6 items, est. ₹1,53,600) sent by Abbas to Father's Full Name for approval · ⚠️ 2 alerts.
       [1] 📄 Purchase list
       [2] 🔗 Records
 
   ⇢ Shivank
-      ⏳ *PS-0002* — 3 indents (6 items, est. ₹1,53,600) sent by Abbas to Father's Full Name for approval · ⚠️ 2 alerts.
+      ⏳ *PS-0002* — 4 indents (6 items, est. ₹1,53,600) sent by Abbas to Father's Full Name for approval · ⚠️ 2 alerts.
       [1] 📄 Purchase list
       [2] 🔗 Records
 
@@ -447,9 +555,9 @@ Father's Full Name ▶ [taps ✅ Confirm]
 
   ⇢ Father's Full Name
       Done. 🟡 *PS-0002 PARTLY APPROVED* by Father's Full Name — est. ₹1,53,600
-      2 purchase indents issued; Himani / Krishna will print them.
+      3 purchase indents issued; Himani / Krishna will print them.
       [1] 📄 Signed list
-      [2] 🖨 Indents (2)
+      [2] 🖨 Indents (3)
 
   ⇢ Abbas
       🟡 *PS-0002 PARTLY APPROVED* by Father's Full Name — est. ₹1,53,600
@@ -457,57 +565,59 @@ Father's Full Name ▶ [taps ✅ Confirm]
       
       Not approved — do *not* buy:
       ❌ 6. Shuttering ply (Sagar Hardware)
-      Verification code: *TPYR-UDXJ-WB6M*
+      Verification code: *3XSS-755A-NRLC*
       
-      *Purchase indents* (one per shop):
-      🏪 *PS-0002-1* Om Traders — 3 items
-      🏪 *PS-0002-2* Hira Metals — 2 items
+      *Purchase indents* (one per shop per company):
+      🏪 *PS-0002-1* Om Traders · 🏢 Kailash Engineering — 2 items
+      🏪 *PS-0002-2* Om Traders · 🏢 Kailash Construction — 1 item
+      🏪 *PS-0002-3* Hira Metals · 🏢 Kailash Engineering — 2 items
       
       Buy only what is on each indent. Hand the shops' bills to Krishna.
-      [1] 🖨 Indents (2)
+      [1] 🖨 Indents (3)
       [2] 📄 Signed list
 
   ⇢ Himani
       🖨 🟡 *PS-0002 PARTLY APPROVED* by Father's Full Name — est. ₹1,53,600
-      2 purchase indents ready to print (one shop per page). Abbas or Vijay will collect them.
+      3 purchase indents ready to print (one shop per page). Abbas or Vijay will collect them.
       
       Not approved — do *not* buy:
       ❌ 6. Shuttering ply (Sagar Hardware)
-      [1] 🖨 Indents (2)
+      [1] 🖨 Indents (3)
       [2] 📄 Signed list
 
   ⇢ Krishna
       🖨 🟡 *PS-0002 PARTLY APPROVED* by Father's Full Name — est. ₹1,53,600
-      2 purchase indents ready to print (one shop per page). Abbas or Vijay will collect them.
+      3 purchase indents ready to print (one shop per page). Abbas or Vijay will collect them.
       
       Not approved — do *not* buy:
       ❌ 6. Shuttering ply (Sagar Hardware)
-      [1] 🖨 Indents (2)
+      [1] 🖨 Indents (3)
       [2] 📄 Signed list
 
   ⇢ Vijay
       🖨 🟡 *PS-0002 PARTLY APPROVED* by Father's Full Name — est. ₹1,53,600
-      2 purchase indents are being printed at the office for you to collect.
-      🏪 *PS-0002-1* Om Traders — 3 items
-      🏪 *PS-0002-2* Hira Metals — 2 items
-      [1] 🖨 Indents (2)
+      3 purchase indents are being printed at the office for you to collect.
+      🏪 *PS-0002-1* Om Traders · 🏢 Kailash Engineering — 2 items
+      🏪 *PS-0002-2* Om Traders · 🏢 Kailash Construction — 1 item
+      🏪 *PS-0002-3* Hira Metals · 🏢 Kailash Engineering — 2 items
+      [1] 🖨 Indents (3)
 
   ⇢ Shivank
-      🟡 *PS-0002 PARTLY APPROVED* by Father's Full Name — est. ₹1,53,600 · 2 purchase indents
+      🟡 *PS-0002 PARTLY APPROVED* by Father's Full Name — est. ₹1,53,600 · 3 purchase indents
       
       Not approved — do *not* buy:
       ❌ 6. Shuttering ply (Sagar Hardware)
       [1] 📄 Signed list
-      [2] 🖨 Indents (2)
+      [2] 🖨 Indents (3)
       [3] 🔗 Records
 
   ⇢ Sowmya
-      🟡 *PS-0002 PARTLY APPROVED* by Father's Full Name — est. ₹1,53,600 · 2 purchase indents
+      🟡 *PS-0002 PARTLY APPROVED* by Father's Full Name — est. ₹1,53,600 · 3 purchase indents
       
       Not approved — do *not* buy:
       ❌ 6. Shuttering ply (Sagar Hardware)
       [1] 📄 Signed list
-      [2] 🖨 Indents (2)
+      [2] 🖨 Indents (3)
       [3] 🔗 Records
 
   ⇢ Chandramohan
@@ -531,28 +641,27 @@ Father's Full Name ▶ [taps ✅ Confirm]
 
 (The office prints the approved indents - one PDF, one shop per page)
 
-Himani ▶ [taps 🖨 Indents (2)]
+Himani ▶ [taps 🖨 Indents (3)]
 
-  ⇢ Himani  📄 PS-0002_indents.pdf  — PS-0002 · 2 purchase indents, one shop per page — print and give each to its shop
+  ⇢ Himani  📄 PS-0002_indents.pdf  — PS-0002 · 3 purchase indents, one shop per page — print and give each to its shop
 
-(Abbas buys at Om Traders against its indent and hands the bill to Krishna, who records it)
+(Abbas buys at Om Traders against its two indents - one per company - and hands both bills to Krishna)
 
 Krishna ▶ Bill 5120
+Bill to: Kailash Engineering Company
 Cement OPC 53 grade 50 bag 420
 River sand 3 truck 9500
-Cement OPC 53 grade 30 bag 420
 
   ⇢ Krishna
       🧾 *Bill BL-0002* — Om Traders (bill no 5120)
       Against indent *PS-0002-1* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
+      🏢 For *Kailash Engineering Company* · bill made out to: Kailash Engineering Company
       
       1. Cement OPC 53 grade — 50 bag × ₹420 = *₹21,000*
           ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
       2. River sand — 3 truck × ₹9,500 = *₹28,500* ✅
-      3. Cement OPC 53 grade — 30 bag × ₹420 = *₹12,600*
-          ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
       
-      Lines ₹62,100 · *Total ₹62,100*
+      Lines ₹49,500 · *Total ₹49,500*
 
   ⇢ Krishna
       Is this bill read correctly? If not, send a clearer photo.
@@ -562,59 +671,129 @@ Cement OPC 53 grade 30 bag 420
 Krishna ▶ [taps ✅ Record bill]
 
   ⇢ Abbas
-      ⚠️ *Bill BL-0002 has 2 problems*
+      ⚠️ *Bill BL-0002 has 1 problem*
       
       🧾 *Bill BL-0002* — Om Traders (bill no 5120)
       Against indent *PS-0002-1* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
+      🏢 For *Kailash Engineering Company* · bill made out to: Kailash Engineering Company
       _Recorded by Krishna_
       
       1. Cement OPC 53 grade — 50 bag × ₹420 = *₹21,000*
           ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
       2. River sand — 3 truck × ₹9,500 = *₹28,500* ✅
-      3. Cement OPC 53 grade — 30 bag × ₹420 = *₹12,600*
-          ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
       
-      Lines ₹62,100 · *Total ₹62,100*
+      Lines ₹49,500 · *Total ₹49,500*
       [1] 📄 Bill photo
       [2] 🔗 Records
 
   ⇢ Father's Full Name
-      ⚠️ *Bill BL-0002 has 2 problems*
+      ⚠️ *Bill BL-0002 has 1 problem*
       
       🧾 *Bill BL-0002* — Om Traders (bill no 5120)
       Against indent *PS-0002-1* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
+      🏢 For *Kailash Engineering Company* · bill made out to: Kailash Engineering Company
       _Recorded by Krishna_
       
       1. Cement OPC 53 grade — 50 bag × ₹420 = *₹21,000*
           ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
       2. River sand — 3 truck × ₹9,500 = *₹28,500* ✅
-      3. Cement OPC 53 grade — 30 bag × ₹420 = *₹12,600*
-          ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
       
-      Lines ₹62,100 · *Total ₹62,100*
+      Lines ₹49,500 · *Total ₹49,500*
       [1] 📄 Bill photo
       [2] 🔗 Records
 
   ⇢ Himani
-      ⚠️ Purchase records updated: *BL-0002* Om Traders ₹62,100 against indent PS-0002-1 has 2 problems — sent to Abbas, Father's Full Name.
+      ⚠️ Purchase records updated: *BL-0002* Om Traders ₹49,500 against indent PS-0002-1 (Kailash Engineering) has 1 problem — sent to Abbas, Father's Full Name.
       [1] 📄 Bill photo
       [2] 🔗 Records
 
   ⇢ Shivank
-      ⚠️ Purchase records updated: *BL-0002* Om Traders ₹62,100 against indent PS-0002-1 has 2 problems — sent to Abbas, Father's Full Name.
+      ⚠️ Purchase records updated: *BL-0002* Om Traders ₹49,500 against indent PS-0002-1 (Kailash Engineering) has 1 problem — sent to Abbas, Father's Full Name.
       [1] 📄 Bill photo
       [2] 🔗 Records
 
   ⇢ Krishna
-      ✅ *BL-0002* recorded (Om Traders, ₹62,100, indent PS-0002-1).
-      ⚠️ 2 problems sent to Abbas, Father's Full Name.
+      ✅ *BL-0002* recorded (Om Traders, ₹49,500, indent PS-0002-1 (Kailash Engineering)).
+      ⚠️ 1 problem sent to Abbas, Father's Full Name.
       
-      📒 When it's entered in Tally, reply to this message with the voucher number.
+      📒 When it's entered in Tally under *Kailash Engineering Company*, reply to this message with the voucher number.
 
 Krishna ▶ TL-5120
 
   ⇢ Krishna
       📒 BL-0002 (Om Traders) — Tally voucher *TL-5120* saved.
+
+Krishna ▶ Bill 5121
+Bill to: Kailash Construction
+Cement OPC 53 grade 30 bag 420
+
+  ⇢ Krishna
+      🧾 *Bill BL-0003* — Om Traders (bill no 5121)
+      Against indent *PS-0002-2* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
+      🏢 For *Kailash Construction* · bill made out to: Kailash Construction
+      
+      1. Cement OPC 53 grade — 30 bag × ₹420 = *₹12,600*
+          ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
+      
+      Lines ₹12,600 · *Total ₹12,600*
+
+  ⇢ Krishna
+      Is this bill read correctly? If not, send a clearer photo.
+      [1] ✅ Record bill
+      [2] 🗑 Discard
+
+Krishna ▶ [taps ✅ Record bill]
+
+  ⇢ Abbas
+      ⚠️ *Bill BL-0003 has 1 problem*
+      
+      🧾 *Bill BL-0003* — Om Traders (bill no 5121)
+      Against indent *PS-0002-2* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
+      🏢 For *Kailash Construction* · bill made out to: Kailash Construction
+      _Recorded by Krishna_
+      
+      1. Cement OPC 53 grade — 30 bag × ₹420 = *₹12,600*
+          ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
+      
+      Lines ₹12,600 · *Total ₹12,600*
+      [1] 📄 Bill photo
+      [2] 🔗 Records
+
+  ⇢ Father's Full Name
+      ⚠️ *Bill BL-0003 has 1 problem*
+      
+      🧾 *Bill BL-0003* — Om Traders (bill no 5121)
+      Against indent *PS-0002-2* (Om Traders, approved by Father's Full Name on 18 Oct 2026)
+      🏢 For *Kailash Construction* · bill made out to: Kailash Construction
+      _Recorded by Krishna_
+      
+      1. Cement OPC 53 grade — 30 bag × ₹420 = *₹12,600*
+          ⚠️ Rate ₹420 is 6% above last ₹395 (Om Traders, 10 Oct 2026)
+      
+      Lines ₹12,600 · *Total ₹12,600*
+      [1] 📄 Bill photo
+      [2] 🔗 Records
+
+  ⇢ Himani
+      ⚠️ Purchase records updated: *BL-0003* Om Traders ₹12,600 against indent PS-0002-2 (Kailash Construction) has 1 problem — sent to Abbas, Father's Full Name.
+      [1] 📄 Bill photo
+      [2] 🔗 Records
+
+  ⇢ Shivank
+      ⚠️ Purchase records updated: *BL-0003* Om Traders ₹12,600 against indent PS-0002-2 (Kailash Construction) has 1 problem — sent to Abbas, Father's Full Name.
+      [1] 📄 Bill photo
+      [2] 🔗 Records
+
+  ⇢ Krishna
+      ✅ *BL-0003* recorded (Om Traders, ₹12,600, indent PS-0002-2 (Kailash Construction)).
+      ⚠️ 1 problem sent to Abbas, Father's Full Name.
+      
+      📒 When it's entered in Tally under *Kailash Construction*, reply to this message with the voucher number.
+
+Krishna ▶ TL-5121
+
+  ⇢ Krishna
+      📒 BL-0003 (Om Traders) — Tally voucher *TL-5121* saved.
 
 (Abbas loads the Nicobar consignment and issues its Delivery Slip)
 
@@ -629,8 +808,8 @@ Abbas ▶ dispatch PS-0002 Nicobar MV Campbell Bay
       2. River sand — 3 truck
           indent PS-0002-1 · Om Traders · bill BL-0002
       3. TMT 12mm — 2 mt
-          indent PS-0002-2 · Hira Metals
-          ⚠️ No shop bill recorded yet for indent PS-0002-2
+          indent PS-0002-3 · Hira Metals
+          ⚠️ No shop bill recorded yet for indent PS-0002-3
       
       ⚠️ 1 item can't be traced to an approved indent and a recorded bill. Issue only if you're sure; the alerts print on the slip.
 
@@ -651,8 +830,8 @@ Abbas ▶ AN01F3868
       2. River sand — 3 truck
           indent PS-0002-1 · Om Traders · bill BL-0002
       3. TMT 12mm — 2 mt
-          indent PS-0002-2 · Hira Metals
-          ⚠️ No shop bill recorded yet for indent PS-0002-2
+          indent PS-0002-3 · Hira Metals
+          ⚠️ No shop bill recorded yet for indent PS-0002-3
       
       ⚠️ 1 item can't be traced to an approved indent and a recorded bill. Issue only if you're sure; the alerts print on the slip.
 
@@ -669,7 +848,7 @@ Abbas ▶ [taps ✅ Issue slip]
       
       1. Cement OPC 53 grade — 50 bag (PS-0002-1)
       2. River sand — 3 truck (PS-0002-1)
-      3. TMT 12mm — 2 mt (PS-0002-2)
+      3. TMT 12mm — 2 mt (PS-0002-3)
       
       When it reaches site: check each item against the printed slip, tick it, sign, and send me a 📷 photo of the signed slip. Note anything short or damaged on the slip.
 
@@ -711,7 +890,7 @@ Abbas ▶ dispatch PS-0002 Diglipur Anand Bus AN01F4410
       _🚛 AN01F4410 · via Anand Bus_
       
       1. Cement OPC 53 grade — 30 bag
-          indent PS-0002-1 · Om Traders · bill BL-0002
+          indent PS-0002-2 · Om Traders · bill BL-0003
       
       ✔ Every item traces to an approved indent and a recorded bill.
 
@@ -726,7 +905,7 @@ Abbas ▶ [taps ✅ Issue slip]
       🚚 *Delivery slip DS-0002 → Diglipur*
       _🚛 AN01F4410 · via Anand Bus_
       
-      1. Cement OPC 53 grade — 30 bag (PS-0002-1)
+      1. Cement OPC 53 grade — 30 bag (PS-0002-2)
       
       When it reaches site: check each item against the printed slip, tick it, sign, and send me a 📷 photo of the signed slip. Note anything short or damaged on the slip.
 
@@ -740,7 +919,7 @@ Abbas ▶ [taps ✅ Issue slip]
       🚚 *Delivery slip DS-0002 → Diglipur*
       _🚛 AN01F4410 · via Anand Bus_
       
-      1. Cement OPC 53 grade — 30 bag (PS-0002-1)
+      1. Cement OPC 53 grade — 30 bag (PS-0002-2)
       
       When it reaches site: check each item against the printed slip, tick it, sign, and send me a 📷 photo of the signed slip. Note anything short or damaged on the slip.
 
@@ -887,10 +1066,11 @@ Father's Full Name ▶ report
   ⇢ Father's Full Name
       📊 *October 2026 so far*
       Approved: *₹2.00 L* across 2 list(s) _(billed where bills are in, else estimated)_
+      By company: Kailash Engineering ₹1.87 L · Kailash Construction ₹12,600
       By site: Nicobar ₹1.87 L · Diglipur ₹12,600 · Kamorta ₹0
       Top vendors: Hira Metals ₹1.22 L · Om Traders ₹77,900
-      On credit (shop bills recorded): Om Traders ₹77,900 (2)
-      Indents not billed yet: 1 (PS-0002-2)
+      On credit (shop bills recorded): Om Traders ₹77,900 (3)
+      Indents not billed yet: 1 (PS-0002-3)
       Rejected: ₹0 (1 line)
       Waiting for approval: 0
       Approved but not yet delivered: 2 line(s)

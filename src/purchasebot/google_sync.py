@@ -32,10 +32,12 @@ TABS: dict[str, list[str]] = {
         "Key", "Slip No", "Line", "Status", "Site", "Item", "Qty", "Unit", "Vendor", "Rate", "Amount",
         "Requested Qty", "Req Ref", "Requisition", "Flags", "Prepared By", "Submitted", "Decided By", "Decided At",
         "Verification Code", "PDF", "Dispatched", "Received Qty", "Received At", "Last Rate", "Est. Value", "Indent",
+        "Company",
     ],
     "Bills": [
         "Key", "Bill Ref", "Line", "Shop", "Shop Bill No", "Bill Date", "Indent", "Item", "Qty", "Unit", "Rate",
         "Amount", "On Indent", "Checks", "Bill Total", "GST", "Recorded By", "Recorded At", "Photo", "Tally Voucher",
+        "Company", "Made Out To",
     ],
     "Requisitions": [
         "Key", "Req No", "Line", "Ref", "Site", "Engineer", "Entered By", "Item", "Qty", "Unit", "Spec",
@@ -233,6 +235,7 @@ def _run_job(db: DB, sync: GoogleSync, roster: Roster, kind: str, key: str) -> N
                 slip.verify_code or "", slip.drive_link or "", clock.fmt(l.dispatched_at) if l.dispatched_at else "",
                 l.received_qty if l.received_qty is not None else "", clock.fmt(l.received_at) if l.received_at else "",
                 l.last_rate or "", l.est_amount or "", _challan_no(db, l.challan_id),
+                roster.company_name(l.company),
             ])
         sync.upsert("Purchase Register", reqs)
     elif kind == "bill":
@@ -251,6 +254,8 @@ def _run_job(db: DB, sync: GoogleSync, roster: Roster, kind: str, key: str) -> N
             bill.challan_no or "", l.name, l.qty, l.unit, l.rate, l.amount, "yes" if l.slip_line_id else "NO",
             "; ".join(f.text for f in l.flags), bill.grand_total, bill.tax_total, by.name if by else bill.submitted_by,
             clock.fmt(bill.recorded_at), link, bill.tally_ref,
+            roster.company_of(bill.company).name if bill.challan_id else "",
+            f"{bill.buyer} {bill.buyer_gstin}".strip(),
         ] for l in bill.lines])
     elif kind == "req":
         req = load_requisition(db, int(key))

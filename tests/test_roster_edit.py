@@ -61,3 +61,53 @@ def test_bad_changes_leave_the_file_untouched(roster_file, args, why):
         main(["person", *args, "--roster", str(roster_file)])
     assert why in str(e.value)
     assert roster_file.read_text() == before
+
+
+# ---------------------------------------------------------------- 'purchasebot company'
+
+
+def _one_company(roster_file):
+    """The roster as it was before the second company: no 'companies:' section."""
+    text = roster_file.read_text()
+    start = text.index("\ncompanies:")
+    roster_file.write_text(text[:start] + text[text.index("\nsites:"):])
+    assert not load_roster(roster_file).multi_company
+
+
+def test_add_a_second_company_with_its_sites(roster_file, capsys):
+    _one_company(roster_file)
+    before = roster_file.read_text()
+    main(["company", "Kailash Construction", "--gstin", "35bbbbb2222b1z2", "--sites", "DIG,kam",
+          "--roster", str(roster_file)])
+    r = load_roster(roster_file)
+    assert [(c.code, c.name) for c in r.companies] == [("KEC", "Kailash Engineering Company"),
+                                                      ("KC", "Kailash Construction")]
+    assert r.company_by_code("KC").gstin == "35BBBBB2222B1Z2"
+    assert {s.code: s.company for s in r.sites} == {"NIC": "", "KAM": "KC", "DIG": "KC"}
+    after = roster_file.read_text()
+    assert "# printed on every purchase slip" in after and "# Known suppliers" in after
+    assert (roster_file.parent / "roster.yaml.bak").read_text() == before
+    out = capsys.readouterr().out
+    assert "✔ Kailash Construction (KC) · GSTIN 35BBBBB2222B1Z2 · usual sites: Kamorta, Diglipur" in out
+    assert "KEC = Kailash Engineering Company, KC = Kailash Construction" in out
+
+
+def test_change_the_main_company_and_a_listed_one_by_code(roster_file):
+    _one_company(roster_file)
+    main(["company", "Kailash Construction", "--roster", str(roster_file)])
+    main(["company", "KEC", "--gstin", "35AAAAA1111A1Z1", "--roster", str(roster_file)])
+    main(["company", "kc", "--address", "Aberdeen Bazar", "--roster", str(roster_file)])
+    r = load_roster(roster_file)
+    assert r.company.gstin == "35AAAAA1111A1Z1" and r.company_by_code("KC").address == "Aberdeen Bazar"
+    assert len(r.companies) == 2 and roster_file.read_text().count("companies:") == 1
+
+
+def test_company_with_a_clashing_code_or_unknown_site_changes_nothing(roster_file, capsys):
+    before = roster_file.read_text()
+    with pytest.raises(SystemExit):
+        main(["company", "Kailash Enterprises Company", "--roster", str(roster_file)])  # also KEC
+    with pytest.raises(SystemExit):
+        main(["company", "Kailash Construction", "--sites", "XYZ", "--roster", str(roster_file)])
+    assert roster_file.read_text() == before
+    main(["company", "Kailash Enterprises Company", "--code", "KENT", "--roster", str(roster_file)])
+    assert load_roster(roster_file).company_by_code("KENT").name == "Kailash Enterprises Company"

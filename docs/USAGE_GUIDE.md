@@ -4,8 +4,11 @@ Save the bot's number as **Purchase Desk**. Send **hi** at any time to see your 
 बॉट का नंबर **Purchase Desk** नाम से सेव करें। कभी भी **hi** भेजें — आपकी मदद का मैसेज आ जाएगा।
 
 **The chain every item follows — हर सामान का रास्ता:**
-Requisition (REQ) → consolidated list → Abbas + Sir decide → purchase list PS-0042 → approval → one **purchase indent** per shop (PS-0042-1, -2 …) → shop bill (BL-…) + Tally voucher → **Delivery Slip** (DS-…) → signed copy back from site.
+Requisition (REQ) → consolidated list → Abbas + Sir decide → purchase list PS-0042 → approval → one **purchase indent** per shop per company (PS-0042-1, -2 …) → shop bill (BL-…) + Tally voucher → **Delivery Slip** (DS-…) → signed copy back from site.
 Every step has a number, a person, and a record you can search later.
+
+**Two companies — दो कंपनियाँ:** every purchase is for **Kailash Engineering Company (KEC)** or **Kailash Construction (KC)**. The indent says *Bill to* that company with its GSTIN, and the shop's bill must be made out to it — that is what decides whose GST credit it is. The bot does not let a list go for approval until every item has a company.
+हर ख़रीद या तो **KEC** या **KC** के लिए है। इंडेंट पर उसी कंपनी का नाम और GSTIN छपता है, और दुकान का बिल उसी नाम से बनना चाहिए। कंपनी बताए बिना लिस्ट मंज़ूरी के लिए नहीं जाएगी।
 
 The bot never posts in the group. Each person gets **one short message per step** with buttons to open the documents (📄 list, 🖨 indents, 📄 delivery slip, 🔗 records).
 
@@ -62,11 +65,19 @@ Commands: `status` — where everything stands · `records` — open the records
   N25 skip                 (not buying — also "mat lo", "not needed")
   ```
   Rates and specs are optional; add them when you negotiated one.
-- The bot shows the purchase list **grouped by shop** (each shop = one indent) with the last rate paid and alerts. Tap **📤 Send for approval**.
+- **Always say the company — कंपनी ज़रूर बताएँ.** For the whole message: start with *"Kailash Construction ke liye:"* (or *"sab KEC ke liye"*). For one item: add it at the end, *"N19 Hira Metals KC"*. Forgot? The bot shows two buttons — **Kailash Engineering** / **Kailash Construction** — tap one for the rest. *"N19 KEC"* changes one item later.
+  ```
+  Kailash Construction ke liye:
+  N17 N18 Om Traders 380
+  KEC:
+  N19 se N22 Hira Metals
+  ```
+- The bot shows the purchase list **grouped by shop and company** (each = one indent) with the last rate paid and alerts. One shop for both companies = **two indents**, and the shop makes **two bills**. Tap **📤 Send for approval**.
+- ⚠️ *"Diglipur is a Kailash Construction project; this is for Kailash Engineering"* — the bot noticed an item bought for the other company than usual. Check it; it is allowed if that is what you meant.
 - When Sir asks something, **reply to that message** (swipe right). `edit PS-42` pulls a list back to change it.
 
 **Buy — ख़रीदना**
-- After approval, Himani or Krishna prints **one indent per shop**. Take each indent to its shop. Buy **only what is on it**.
+- After approval, Himani or Krishna prints **one indent per shop per company**. Take each indent to its shop. Buy **only what is on it**, and ask the shop to **make the bill out to the company printed under *Bill to*** — one bill per indent.
 - Bring every **bill / challan** back and give it to **Krishna**. You don't send bill photos any more.
 
 **Dispatch — माल भेजना**
@@ -95,7 +106,8 @@ Each purchase list comes as **a PDF + a summary + buttons**, grouped **by shop**
 | Anything else, e.g. *"cement 420 kyun?"* | Sent to Abbas as your question — अब्बास को सवाल चला जाएगा |
 
 - A partial approval or a voice reply asks you to tap **Confirm** once.
-- On approval, **one purchase indent per shop** is issued with your name, stamp, date and a verification code + QR. Nothing carries your name without your "yes".
+- Each shop heading shows the company (🏢 Kailash Engineering / Kailash Construction); the summary has a *By company* line.
+- On approval, **one purchase indent per shop per company** is issued with your name, stamp, date and a verification code + QR. Nothing carries your name without your "yes".
 - You only hear about bills that **don't match** your approval (extra item, more quantity, higher rate) and about **short deliveries**. Clean bills don't disturb you.
 - `pending` — lists waiting · `report` — this month's spend · `status` — the pipeline · `records` — the records page
 
@@ -106,10 +118,11 @@ Each purchase list comes as **a PDF + a summary + buttons**, grouped **by shop**
 1. Abbas or Vijay hand you the shop's **bill / challan**. Send a 📷 **photo** of it to the Purchase Desk (or type it: `Bill 5120` and the lines).
 2. The bot matches it to the approved indent and shows each line: ✅ matches, or ⚠️ not on the indent / more than approved / rate above last time / total doesn't add up. Tap **✅ Record bill**.
    Problems go to Abbas and Sir automatically.
-3. Enter it in Tally, then **reply to the bot's message with the Tally voucher number** (or send `tally BL-12 P-345`). The bot warns if the same voucher was used before.
+   It also reads **who the bill is made out to** (name and GSTIN). ⚠️ *"Bill is made out to Kailash Engineering Company, but PS-42-2 is for Kailash Construction"* — **send it back to the shop for correction before it goes into Tally.** Same shop, two indents? The name on the bill tells the bot which one; write the indent number in the photo caption if it asks.
+3. Enter it in Tally **under the company the bot names** (*"When it's entered in Tally under Kailash Construction…"*), then **reply to the bot's message with the Tally voucher number** (or send `tally BL-12 P-345`). The bot warns if the same voucher was used before.
 4. You receive every **Delivery Slip** — check that what left matches what you recorded.
 
-Commands: `report` — spend and credit by shop · `status` · `find Om Traders` · `records`
+Commands: `report` — spend by company, site and shop · `status` · `find Om Traders` · `records` (filter by company)
 
 ---
 
@@ -137,7 +150,7 @@ Collect the printed indents at the office. At each shop, hand over its indent, b
 
 1. Everyone: save the Purchase Desk number and send "hi" (show the help reply).
 2. Office: forward a group post → tap **Full list** → print. Later tap **Indents** → print.
-3. Abbas: voice note with shops / skip / rates → **Send for approval**. Later: `dispatch PS-42 Nicobar AN01F3868` → **Issue slip** → print two copies.
+3. Abbas: voice note with **company** / shops / skip / rates (*"Kailash Construction ke liye…"*) → **Send for approval**. Later: `dispatch PS-42 Nicobar AN01F3868` → **Issue slip** → print two copies.
 4. Sir: open the PDF, reply "haan" or "3 nahi".
-5. Krishna: photo of a bill → **Record bill** → reply with the Tally voucher number.
+5. Krishna: photo of a bill → check the *made out to* line → **Record bill** → enter in Tally under that company → reply with the voucher number.
 6. Engineers: tick and sign the Delivery Slip, send its photo, tap **Correct**.

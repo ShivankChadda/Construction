@@ -161,7 +161,8 @@ SELECT 'line' AS kind, sl.id AS line_id, ri.id AS req_item_id, NULL AS ditem_id,
   (SELECT group_concat(d.vehicle_no || ' ' || d.carrier, ' ') FROM dispatch_items di JOIN dispatches d ON d.id = di.dispatch_id
      WHERE di.slip_line_id = sl.id AND d.status IN ('OPEN','RECEIVED')) AS vehicles,
   (SELECT MAX(d.status) FROM dispatch_items di JOIN dispatches d ON d.id = di.dispatch_id
-     WHERE di.slip_line_id = sl.id AND d.status IN ('OPEN','RECEIVED')) AS dispatch_status
+     WHERE di.slip_line_id = sl.id AND d.status IN ('OPEN','RECEIVED')) AS dispatch_status,
+  COALESCE(NULLIF(c.company, ''), sl.company) AS company
 FROM slip_lines sl JOIN slips s ON s.id = sl.slip_id
 LEFT JOIN req_items ri ON ri.id = sl.req_item_id
 LEFT JOIN requisitions r ON r.id = ri.requisition_id
@@ -169,14 +170,14 @@ LEFT JOIN challans c ON c.id = sl.challan_id
 WHERE s.status NOT IN ('DRAFT','CANCELLED')
 UNION ALL
 SELECT 'req', NULL, ri.id, NULL, r.submitted_at, r.site_code, ri.name, ri.qty, ri.unit, ri.ref, r.req_no,
-  r.engineer_name, NULL, NULL, ri.status, NULL, ri.note, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+  r.engineer_name, NULL, NULL, ri.status, NULL, ri.note, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 FROM req_items ri JOIN requisitions r ON r.id = ri.requisition_id
 WHERE r.status IN ('SUBMITTED','CLOSED') AND NOT EXISTS (SELECT 1 FROM slip_lines sl JOIN slips s ON s.id = sl.slip_id
   WHERE sl.req_item_id = ri.id AND s.status NOT IN ('DRAFT','CANCELLED'))
 UNION ALL
 SELECT 'dsp', NULL, NULL, di.id, COALESCE(d.issued_at, d.created_at), d.site_code, di.name, di.qty, di.unit, NULL, NULL,
   NULL, NULL, NULL, NULL, NULL, di.remark, NULL, NULL, di.received_qty, NULL, NULL, d.dispatch_no,
-  d.vehicle_no || ' ' || d.carrier, d.status
+  d.vehicle_no || ' ' || d.carrier, d.status, NULL
 FROM dispatch_items di JOIN dispatches d ON d.id = di.dispatch_id
 WHERE di.slip_line_id IS NULL AND d.status IN ('OPEN','RECEIVED')
 """
@@ -208,6 +209,7 @@ class Row:
     vehicles: str
     received_qty: float | None
     remark: str = ""
+    company: str = ""
     hay: str = field(default="", repr=False)
 
     @property
@@ -253,14 +255,17 @@ def _compact(s: str) -> str:
 
 
 def search(db: DB, roster: Roster, q: str = "", site: str = "", date_from: str = "", date_to: str = "",
-           limit: int = 300) -> tuple[list[Row], int]:
-    """Items along their journey, newest first. Every word of `q` must match the item, its site, shop, engineer,
-    vehicle or any document number. Returns (rows shown, total matches)."""
+           limit: int = 300, company: str = "") -> tuple[list[Row], int]:
+    """Items along their journey, newest first. Every word of `q` must match the item, its site, shop, company,
+    engineer, vehicle or any document number. Returns (rows shown, total matches)."""
     sql = f"SELECT * FROM ({_CHAIN_SQL}) WHERE 1 = 1"
     params: list = []
     if site:
         sql += " AND site_code = ?"
         params.append(site)
+    if company:  # purchases from before there were two companies were all for the main one
+        sql += " AND (company = ? OR (company = '' AND ? = ?))"
+        params += [company, company, roster.company.code]
     if date_from:
         sql += " AND date >= ?"
         params.append(date_from)
@@ -280,9 +285,11 @@ def search(db: DB, roster: Roster, q: str = "", site: str = "", date_from: str =
             status=_status(r), indent_no=r["challan_no"] or "", vendor=r["vendor"] or "", bills=r["bills"] or "",
             bill_nos=(r["bill_nos"] or "").strip(), dispatches=r["dispatches"] or "", vehicles=(r["vehicles"] or "").strip(),
             received_qty=r["received_qty"], remark=r["remark"] or "",
+            company=roster.company.code if r["company"] == "" else (r["company"] or ""),
         )
         if words:
             hay = " ".join([row.name, row.ref, row.req_no, row.engineer, row.slip_no, row.indent_no, row.vendor,
+                            row.company, roster.company_name(row.company) if row.company else "",
                             row.bills, row.bill_nos, row.dispatches, row.vehicles, row.status, row.remark,
                             roster.site_name(row.site_code), row.site_code]).lower()
             flat = _compact(hay)
@@ -402,6 +409,7 @@ def _slip_steps(db: DB, roster: Roster, sl) -> list[Step]:
         c = db.one("SELECT * FROM challans WHERE id = ?", (sl["challan_id"],))
         lines.append(f"Purchase indent <b>{escape(c['challan_no'])}</b> to {escape(c['vendor'])} · "
                      f"{escape(c['status'].replace('_', ' ').lower())}")
+        lines.append(f"For <b>{escape(roster.company_of(c['company']).name)}</b> (the shop bills this company)")
         if c["pdf_path"]:
             docs.append((f"Indent {c['challan_no']}", f"ind/{c['id']}/0"))
     if s["verify_code"]:
@@ -427,6 +435,8 @@ def _bill_steps(db: DB, roster: Roster, slip_line_id: int) -> list[Step]:
                  + (f" · {escape(clock.fmt(b['bill_date'], with_time=False))}" if b["bill_date"] else ""),
                  f"{qty(b['lqty'])} {escape(b['lunit'])} × {inr(b['lrate'])} = <b>{inr(b['lamount'])}</b>",
                  f"Tally voucher: <b>{escape(b['tally_ref'])}</b>" if b["tally_ref"] else "Tally voucher: <i>not linked yet</i>"]
+        if b["buyer"] or b["buyer_gstin"]:
+            lines.append(f"Made out to: {escape(b['buyer'])} {escape(b['buyer_gstin'])}".rstrip())
         lines += [f"⚠ {escape(f['text'])}" for f in flags]
         docs = [(f"Bill photo {n + 1}" if n else "Bill photo", f"bill/{b['id']}/{n}")
                 for n, _ in enumerate(json.loads(b["media"] or "[]"))]
@@ -546,9 +556,9 @@ def _tag(status: str) -> str:
 
 
 def dashboard_html(db: DB, roster: Roster, who: Person, token: str, q: str = "", site: str = "",
-                   date_from: str = "", date_to: str = "", settings=None) -> str:
+                   date_from: str = "", date_to: str = "", settings=None, company: str = "") -> str:
     now = clock.now()
-    company = roster.company.name
+    title = roster.company.name if not roster.multi_company else " / ".join(c.name for c in roster.companies)
     stages = "".join(
         f"<div class='stage{' hot' if s.count and s.key not in ('received', 'done') else ''}'><b>{s.count}</b>"
         f"{escape(s.label)}<div class=muted>{escape(s.who)}{(' · ' + escape(s.note)) if s.note else ''}</div></div>"
@@ -559,11 +569,15 @@ def dashboard_html(db: DB, roster: Roster, who: Person, token: str, q: str = "",
     opts = "<option value=''>All sites</option>" + "".join(
         f"<option value='{escape(s.code)}'{' selected' if s.code == site else ''}>{escape(s.name)}</option>"
         for s in roster.sites)
+    co_select = ("<select name=company><option value=''>All companies</option>" + "".join(
+        f"<option value='{escape(c.code)}'{' selected' if c.code == company else ''}>{escape(c.label)}</option>"
+        for c in roster.companies) + "</select>") if roster.multi_company else ""
     form = (f"<form method=get action='/records'><input type=hidden name=k value='{escape(token)}'>"
             f"<input name=q value='{escape(q)}' placeholder='Item, shop, vehicle, PS-0042, BL-0007, DS-0003, N17…'>"
-            f"<select name=site>{opts}</select><input type=date name=from value='{escape(date_from)}' title='From'>"
+            f"<select name=site>{opts}</select>{co_select}"
+            f"<input type=date name=from value='{escape(date_from)}' title='From'>"
             f"<input type=date name=to value='{escape(date_to)}' title='To'><button>Search</button></form>")
-    rows, total = search(db, roster, q, site, date_from, date_to, limit=300)
+    rows, total = search(db, roster, q, site, date_from, date_to, limit=300, company=company)
     head = ("<tr><th>Date</th><th>Site</th><th>Item</th><th>Qty</th><th>Req.</th><th>List / indent</th><th>Shop</th>"
             "<th>Bill</th><th>Delivery slip</th><th>Received</th><th>Status</th></tr>")
     body = []
@@ -574,7 +588,8 @@ def dashboard_html(db: DB, roster: Roster, who: Person, token: str, q: str = "",
             f"<tr><td>{escape(clock.fmt(r.date, with_time=False) if r.date else '')}</td>"
             f"<td>{escape(roster.site_name(r.site_code))}</td><td><a href='{escape(link)}'>{escape(r.name)}</a></td>"
             f"<td>{qty(r.qty)} {escape(r.unit)}</td><td>{escape(r.ref)}<div class=muted>{escape(r.req_no)}</div></td>"
-            f"<td>{escape(r.indent_no or r.slip_no)}</td><td>{escape(r.vendor)}</td>"
+            f"<td>{escape(r.indent_no or r.slip_no)}</td><td>{escape(r.vendor)}"
+            + (f"<div class=muted>{escape(r.company)}</div>" if roster.multi_company and r.company else "") + "</td>"
             f"<td>{escape(r.bills)}<div class=muted>{escape(r.bill_nos)}</div></td>"
             f"<td>{escape(r.dispatches)}<div class=muted>{escape(r.vehicles)}</div></td><td>{recv}</td>"
             f"<td>{_tag(r.status)}</td></tr>")
@@ -582,7 +597,7 @@ def dashboard_html(db: DB, roster: Roster, who: Person, token: str, q: str = "",
     table = (f"<p class=muted>{shown}. Tap an item for its full record: requisition, indent, bill, delivery slip and "
              f"signed copy.</p><div class=wrap><table>{head}{''.join(body)}</table></div>" if rows else
              "<p>No records match.</p>")
-    return _page(f"{company} — purchase records",
+    return _page(f"{title} — purchase records",
                  f"<h2>Where everything stands</h2><div class=stages>{stages}</div>{alert_html}<h2>Search</h2>"
                  f"{form}{table}", who)
 

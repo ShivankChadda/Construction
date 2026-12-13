@@ -347,7 +347,7 @@ class Bot:
         role_actions = {
             "engineer": {"RQ_OK", "RQ_EDIT", "RQ_X", "GR_ALL", "GR_SHORT", "SG_OK", "SG_FIX", "PH_SLIP", "PH_REQ",
                          "DS_PICK"},
-            "logistics": {"RQ_OK", "RQ_EDIT", "RQ_X", "SL_SEND", "SL_EDIT", "SL_X", "SITE", "PH_REQ", "PH_DSP",
+            "logistics": {"RQ_OK", "RQ_EDIT", "RQ_X", "SL_SEND", "SL_EDIT", "SL_X", "SL_CO", "SITE", "PH_REQ", "PH_DSP",
                           "DS_OK", "DS_X"},
             "office": {"RQ_OK", "RQ_EDIT", "RQ_X", "SITE"},
             "approver": {"AP_YES", "AP_NO", "AP_ASK", "AP_PYES", "AP_PNO"},
@@ -367,7 +367,7 @@ class Bot:
         if action.startswith("RQ_"):
             return self._req_button(p, action, int(args[0]))
         if action.startswith("SL_"):
-            return self._slip_button(p, action, int(args[0]))
+            return self._slip_button(p, action, int(args[0]), args[1] if len(args) > 1 else "")
         if action.startswith("GR_"):
             return self._grn_button(p, action, int(args[0]))
         if action == "SITE":
@@ -626,6 +626,14 @@ class Bot:
                 return self._withdraw_slip(p, approval.find_slip_number(t))
             if self._edit_open_item(p, text):
                 return
+        if not msg.forwarded and self.roster.multi_company:
+            co = self.roster.company_only(text, [v.name for v in self.roster.vendors])
+            if co:  # "Kailash Construction" / "sab KC ke liye": the company for the list being drafted
+                draft_id = store.draft_slip_id(self.db, p.phone)
+                if draft_id:
+                    return self._set_draft_company(p, store.load_slip(self.db, draft_id), co.code, only_missing=False)
+                return self._text(p, f"There's no purchase list in progress. Say the company with the list, e.g. "
+                                     f"_{co.core} ke liye: N1 N2 Om Traders_")
         m = re.match(r"^\s*([a-z ]{3,20})\s*:\s*(.+)$", text, re.IGNORECASE | re.DOTALL)
         site = self.roster.find_site(m.group(1)) if m else None
         if site:  # "Nicobar: cement 50 bag"
@@ -1017,7 +1025,8 @@ class Bot:
         current = None
         if draft:
             current = [ParsedSlipLine(l.ref or "", l.site_code, l.name, l.item_key, l.qty, l.unit, l.vendor, l.rate,
-                                      action=l.action, remark=l.remark) for l in draft.lines + draft.notes]
+                                      action=l.action, remark=l.remark, company=l.company)
+                       for l in draft.lines + draft.notes]
             # items already on this draft are still "open" for the parser's purposes
             open_refs = {it["ref"] for it in open_items}
             for l in draft.lines + draft.notes:
@@ -1029,8 +1038,9 @@ class Bot:
             return self._text(p, "There are no open requirements right now, and that didn't look like a purchase line.\n"
                                  "Send *help* to see what I can do.")
         vendors = list(dict.fromkeys([v.name for v in self.roster.vendors] + store.recent_vendor_names(self.db)))
+        kw = {"companies": self.roster.company_choices()} if self.roster.multi_company else {}
         parsed = self.parser.parse_slip(text, open_items, vendors, [(s.code, s.name) for s in self.roster.sites],
-                                        store.known_item_keys(self.db), current)
+                                        store.known_item_keys(self.db), current, **kw)
         lines, notes, problems = self._validate_slip_lines(parsed.lines, draft_id)
         problems += [f"Not understood: \"{u}\"" for u in parsed.unclear[:5]]
         if not lines and not notes:
@@ -1056,26 +1066,88 @@ class Bot:
             for n, l in enumerate(lines + notes, start=1):
                 self.db.run(
                     "INSERT INTO slip_lines(slip_id, line_no, site_code, req_item_id, name, item_key, qty, unit, vendor, rate, "
-                    "amount, requested_qty, last_rate, last_rate_date, last_vendor, last_rate_name, flags, action, remark) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "amount, requested_qty, last_rate, last_rate_date, last_vendor, last_rate_name, flags, action, remark, "
+                    "company) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (draft_id, n if l["action"] == BUY else 0, l["site_code"], l["req_item_id"], l["name"], l["item_key"],
                      l["qty"], l["unit"], l["vendor"], l["rate"], l["amount"], l["requested_qty"], l["last_rate"],
-                     l["last_rate_date"], l["last_vendor"], l["last_rate_name"], l["flags"], l["action"], l["remark"]),
+                     l["last_rate_date"], l["last_vendor"], l["last_rate_name"], l["flags"], l["action"], l["remark"],
+                     l.get("company", "")),
                 )
         slip = store.load_slip(self.db, draft_id)
         self.db.audit(p.phone, "slip_draft", slip.slip_no, lines=len(slip.lines), notes=len(slip.notes), est=slip.total)
+        self._show_draft(p, slip, note=parsed.note, problems=problems)
+
+    def _show_draft(self, p: Person, slip: Slip, note: str = "", problems: list[str] | None = None) -> None:
+        """The draft list, then its buttons. With several companies, Send appears only once every line says
+        which company it is for: the indent, and so the shop's GST bill, is in that company's name."""
         body = render.slip_text(slip, self.roster, "draft")
-        if parsed.note:
-            body = f"_{parsed.note}_\n\n" + body
+        if note:
+            body = f"_{note}_\n\n" + body
         if problems:
             body += "\n\n❓ " + "\n❓ ".join(problems)
         self._text(p, body, kind="slip", entity=f"slip:{slip.id}:{slip.version}")
+        missing = slip.missing_company() if self.roster.multi_company else []
+        if missing:
+            cos = self.roster.companies
+            ask = (f"🏢 *Which company is this for?* {render.n_items(len(missing))} without a company.\n"
+                   f"Tap one for {'all of them' if len(missing) == len(slip.lines) else 'those'}, or say it per item, "
+                   f"e.g. _{missing[0].ref or missing[0].line_no} {cos[-1].code}_.")
+            buttons = [(f"SL_CO:{slip.id}:{c.code}", c.label) for c in cos[:3]]
+            if len(buttons) < 3:
+                buttons.append((f"SL_X:{slip.id}", "🗑 Discard"))
+            return self._buttons(p, render.slip_short(slip) + "\n\n" + ask, buttons, kind="slip",
+                                 entity=f"slip:{slip.id}:{slip.version}")
         send = "📤 Send for approval" if slip.lines else "📤 Record"
         hint = ("Send more lines or changes, or send it for approval." if slip.lines else
                 "Nothing here needs approval. Tap Record to update the sites, or send more lines.")
         self._buttons(p, render.slip_short(slip) + "\n\n" + hint,
                       [(f"SL_SEND:{slip.id}", send), (f"SL_EDIT:{slip.id}", "✏️ Change"),
                        (f"SL_X:{slip.id}", "🗑 Discard")], kind="slip", entity=f"slip:{slip.id}:{slip.version}")
+
+    def _company_flag(self, site_code: str, company: str) -> Flag | None:
+        """A line for a company other than the one its project belongs to (when the roster says so)."""
+        site = self.roster.site(site_code)
+        if not (self.roster.multi_company and site and site.company and company) or site.company == company:
+            return None
+        return Flag("OTHER_COMPANY", f"{site.name} is a {self.roster.company_of(site.company).core} project; "
+                                     f"this is for {self.roster.company_of(company).core}")
+
+    def _set_draft_company(self, p: Person, slip: Slip, code: str, only_missing: bool = True) -> None:
+        co = self.roster.company_by_code(code)
+        if co is None:
+            return self._text(p, "I don't know that company.")
+        changed = 0
+        with self.db.transaction():
+            for l in slip.lines:
+                if only_missing and l.company:
+                    continue
+                flags = [f for f in l.flags if f.code != "OTHER_COMPANY"]
+                if (f := self._company_flag(l.site_code, co.code)):
+                    flags.append(f)
+                self.db.run("UPDATE slip_lines SET company = ?, flags = ? WHERE id = ?",
+                            (co.code, json.dumps([f.to_dict() for f in flags], ensure_ascii=False), l.id))
+                changed += 1
+            self._renumber_draft(slip.id)
+            self.db.run("UPDATE slips SET updated_at = ? WHERE id = ?", (clock.now_iso(), slip.id))
+        self.db.audit(p.phone, "slip_company", slip.slip_no, company=co.code, lines=changed)
+        self._show_draft(p, store.load_slip(self.db, slip.id),
+                         note=f"🏢 {render.n_items(changed)} set to {co.name}" if changed else "")
+
+    def _renumber_draft(self, slip_id: int) -> None:
+        """Keep each shop-and-company group together and numbered 1..n, as the approver will see it."""
+        rows = self.db.q("SELECT id, vendor, company, site_code FROM slip_lines WHERE slip_id = ? AND action = ? "
+                         "ORDER BY line_no, id", (slip_id, BUY))
+        order = {s.code: i for i, s in enumerate(self.roster.sites)}
+        shops: dict[str, int] = {}
+        cos: dict[tuple[str, str], int] = {}
+        for r in rows:
+            shops.setdefault(r["vendor"].strip().lower(), len(shops))
+            cos.setdefault((r["vendor"].strip().lower(), r["company"]), len(cos))
+        rows = sorted(rows, key=lambda r: (shops[r["vendor"].strip().lower()],
+                                           cos[(r["vendor"].strip().lower(), r["company"])],
+                                           order.get(r["site_code"], 99)))
+        for n, r in enumerate(rows, start=1):
+            self.db.run("UPDATE slip_lines SET line_no = ? WHERE id = ?", (n, r["id"]))
 
     def _validate_slip_lines(self, parsed: list[ParsedSlipLine],
                              slip_id: int | None) -> tuple[list[dict], list[dict], list[str]]:
@@ -1129,10 +1201,16 @@ class Bot:
             rate = pl.rate if pl.rate > 0 else (pl.lump_sum / q if pl.lump_sum > 0 else 0)
             vendor_match = self.roster.match_vendor(pl.vendor)
             vendor = vendor_match.name if vendor_match else pl.vendor.strip()
+            if self.roster.multi_company:
+                co = self.roster.company_by_code(pl.company)
+                company = co.code if co else ""  # asked for before the list can be sent
+            else:
+                company = self.roster.company.code
             out.append({
                 "site_code": site_code, "req_item_id": item["id"] if item else None, "name": name, "item_key": key,
                 "qty": q, "unit": unit, "vendor": vendor, "rate": round(rate, 2), "amount": round(q * rate, 2),
                 "requested_qty": item["qty"] if item else None, "action": BUY, "remark": pl.remark.strip(),
+                "company": company,
                 "_item": item, "_known_vendor": bool(vendor_match) or vendor.lower() in known_vendors,
             })
         self._attach_last_rates(out, slip_id)
@@ -1157,14 +1235,19 @@ class Bot:
                                                      f"{clock.fmt(recent['decided_at'], with_time=False)} ({recent['slip_no']})"))
             if item and item["by_logistics"]:
                 flags.append(Flag("ENTERED_BY_LOGISTICS", "Requirement was entered by logistics, not by the site engineer"))
+            if (f := self._company_flag(l["site_code"], l["company"])):
+                flags.append(f)
             l["flags"] = json.dumps([f.to_dict() for f in flags], ensure_ascii=False)
-        # One purchase indent per shop: lines are grouped by shop (in the order he named them), then by site,
-        # and numbered 1..n in that order so "3 nahi" points at what the approver sees.
+        # One purchase indent per shop and company: lines are grouped by shop (in the order he named them), then
+        # by company, then by site, and numbered 1..n in that order so "3 nahi" points at what the approver sees.
         order = {s.code: i for i, s in enumerate(self.roster.sites)}
         shops: dict[str, int] = {}
+        groups: dict[tuple[str, str], int] = {}
         for l in out:
             shops.setdefault(l["vendor"].strip().lower(), len(shops))
-        out.sort(key=lambda l: (shops[l["vendor"].strip().lower()], order.get(l["site_code"], 99)))
+            groups.setdefault((l["vendor"].strip().lower(), l["company"]), len(groups))
+        out.sort(key=lambda l: (shops[l["vendor"].strip().lower()], groups[(l["vendor"].strip().lower(), l["company"])],
+                                order.get(l["site_code"], 99)))
         notes.sort(key=lambda l: order.get(l["site_code"], 99))
         return out, notes, problems
 
@@ -1210,14 +1293,17 @@ class Bot:
             l["last_rate_date"] = past.date if past else None
             l["last_rate_name"] = past.name if past else None
 
-    def _slip_button(self, p: Person, action: str, slip_id: int) -> None:
+    def _slip_button(self, p: Person, action: str, slip_id: int, arg: str = "") -> None:
         slip = store.load_slip(self.db, slip_id)
         if slip is None or slip.prepared_by_phone != p.phone:
             return self._text(p, "That slip isn't yours.")
         if slip.status != DRAFT:
             return self._text(p, f"{slip.slip_no} is already {slip.status.lower()}.")
         if action == "SL_EDIT":
-            return self._text(p, "Send the change, e.g. \"N17 Hira Metals\", \"N18 not available\", \"remove line 3\".")
+            return self._text(p, "Send the change, e.g. \"N17 Hira Metals\", \"N18 not available\", \"remove line 3\"" +
+                              (", \"N17 KC\" (company)." if self.roster.multi_company else "."))
+        if action == "SL_CO":
+            return self._set_draft_company(p, slip, arg)
         if action == "SL_X":
             self.db.run("UPDATE slips SET status = 'CANCELLED', updated_at = ? WHERE id = ?", (clock.now_iso(), slip_id))
             self.db.audit(p.phone, "slip_discard", slip.slip_no)
@@ -1235,6 +1321,9 @@ class Bot:
             self.db.audit(p.phone, "plan_recorded", slip.slip_no, notes=len(slip.notes))
             self._tell_sites_about_notes(p, slip)
             return self._text(p, f"📝 Recorded: {render.notes_summary(slip.notes)}. Nothing needed approval.")
+        if self.roster.multi_company and slip.missing_company():
+            return self._show_draft(p, slip, note="Choose the company first - each indent and its bill are in one "
+                                                  "company's name.")
         version = slip.version + (1 if slip.submitted_at else 0)
         with self.db.transaction():
             self.db.run("UPDATE slips SET status = 'PENDING', version = ?, submitted_at = ?, updated_at = ?, "
@@ -1402,11 +1491,13 @@ class Bot:
             ref = f"BL-{self.db.next_counter('bill'):04d}"
             bill_id = self.db.run(
                 "INSERT INTO bills(bill_ref, challan_id, vendor, printed_vendor, vendor_bill_no, bill_date, status, tax_total, "
-                "grand_total, media, unclear, submitted_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "grand_total, media, unclear, submitted_by, created_at, buyer, buyer_gstin) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (ref, challan.id if challan else None, challan.vendor if challan else parsed.vendor, parsed.vendor,
                  parsed.bill_no,
                  parsed.bill_date, "DRAFT", parsed.tax_total, parsed.grand_total, json.dumps(media),
-                 json.dumps(parsed.unclear, ensure_ascii=False), p.phone, now))
+                 json.dumps(parsed.unclear, ensure_ascii=False), p.phone, now, getattr(parsed, "buyer", ""),
+                 getattr(parsed, "buyer_gstin", "")))
             claimed: dict[int, float] = {}
             for n, bl in enumerate(parsed.lines, start=1):
                 line = ch_lines.get(bl.slip_line_id)
@@ -1438,9 +1529,22 @@ class Bot:
             return next(c for c in challans if c.id == best)
         if parsed.vendor:
             same = [c for c in challans if _same_shop(parsed.vendor, c.vendor)]
+            if len(same) > 1 and self.roster.multi_company:  # the shop has an indent for each company
+                co = self._bill_company(getattr(parsed, "buyer", ""), getattr(parsed, "buyer_gstin", ""))
+                same = [c for c in same if co and c.company == co.code] or same
             if len(same) == 1:
                 return same[0]
         return None
+
+    def _bill_company(self, buyer: str, gstin: str):
+        """Which of our companies a bill is made out to: by GSTIN, else by name. None if it can't be told."""
+        g = re.sub(r"\s", "", gstin or "").upper()
+        if g:
+            hit = next((c for c in self.roster.companies if c.gstin and c.gstin == g), None)
+            if hit:
+                return hit
+        names = {c.code for c, _, _ in self.roster.companies_in(buyer or "")}
+        return self.roster.company_by_code(names.pop()) if len(names) == 1 else None
 
     def _bill_line_flags(self, bl, line, challan: Challan | None, claimed: dict[int, float]) -> list[Flag]:
         if line is None:
@@ -1469,6 +1573,16 @@ class Bot:
         else:
             if bill.printed_vendor and not _same_shop(bill.printed_vendor, challan.vendor):
                 out.append(f"Bill is from \"{bill.printed_vendor}\" but {challan.challan_no} is for {challan.vendor}")
+            want = self.roster.company_of(challan.company)
+            got = self._bill_company(bill.buyer, bill.buyer_gstin)
+            wrong_gstin = bool(bill.buyer_gstin and want.gstin and bill.buyer_gstin != want.gstin)
+            if wrong_gstin or (got and got.code != want.code and self.roster.multi_company):
+                printed = bill.buyer or ""
+                if bill.buyer_gstin:
+                    printed += f" (GSTIN {bill.buyer_gstin})"
+                out.append(f"Bill is made out to {printed.strip()}, but {challan.challan_no} is for {want.name}"
+                           + (f" (GSTIN {want.gstin})" if want.gstin else "")
+                           + " — get the shop to correct it before it goes into Tally")
             if challan.valid_until and (challan.decided_at or "") and bill.created_at > challan.valid_until:
                 out.append(f"{challan.challan_no} expired on {clock.fmt(challan.valid_until, with_time=False)}")
         if bill.grand_total:
@@ -1514,6 +1628,8 @@ class Bot:
         n_flags = sum(len(l.flags) for l in bill.lines) + len([w for w in warnings if not w.startswith("Couldn't read")])
         total = inr(bill.grand_total or bill.lines_total + bill.tax_total)
         against = f"indent {challan.challan_no}" if challan else "no indent"
+        if challan and self.roster.multi_company:
+            against += f" ({self.roster.company_of(challan.company).label})"
         buttons = [(f"DOC:bill:{bill.id}", "📄 Bill photo"), (f"DOC:rec:{bill.bill_ref}", "🔗 Records")]
         problems = f"{n_flags} problem{'s' if n_flags != 1 else ''}"
         if n_flags:
@@ -1539,7 +1655,9 @@ class Bot:
             open_ = [l for l in challan.lines if store.billed_qty(self.db, l.id) < l.qty - 1e-9]
             msg += f"\n\nStill open on {challan.challan_no}: " + ", ".join(f"{l.name} {qty(l.qty)} {l.unit}" for l in open_)
         if p.role == "accounts":
-            msg += "\n\n📒 When it's entered in Tally, reply to this message with the voucher number."
+            books = (f" under *{self.roster.company_of(challan.company).name}*"
+                     if challan and self.roster.multi_company else "")
+            msg += f"\n\n📒 When it's entered in Tally{books}, reply to this message with the voucher number."
             self.db.set_state(p.phone, "AWAIT_TALLY", {"bill_id": bill.id})
         self._text(p, msg, kind="bill_recorded", entity=f"bill:{bill.id}")
 
@@ -1653,6 +1771,14 @@ class Bot:
         self._finalize(p, slip, set(data["approve"]), data["text"], data["ref"] or wamid)
 
     def _finalize(self, p: Person, slip: Slip, approve: set[int], text: str, ref: str) -> None:
+        if self.roster.multi_company and any(l.line_no in approve and not l.company for l in slip.lines):
+            # Sent before the company was chosen (e.g. while the second company was being set up): an indent
+            # without a company would be billed in the wrong name, so it goes back to logistics first.
+            for x in self.roster.by_role("logistics"):
+                self._text(x, f"🏢 {p.name} tried to approve *{slip.slip_no}*, but some items don't say which company "
+                              f"they are for. Send *edit {slip.slip_no}*, choose the company, and send it again.")
+            return self._text(p, f"{slip.slip_no} doesn't say which company some items are for, so no indent can be "
+                                 "made yet. I've asked logistics to add it and send the list again. Nothing approved.")
         now = clock.now_iso()
         all_lines = {l.line_no for l in slip.lines}
         status = APPROVED if approve == all_lines else (REJECTED if not approve else PARTIAL)
@@ -1681,11 +1807,12 @@ class Bot:
         self._announce_decision(p, slip, str(path), challans)
 
     def _make_challans(self, slip: Slip) -> list[Challan]:
-        """One signed purchase indent per shop, listing only that shop's approved items."""
-        groups: dict[str, list] = {}
+        """One signed purchase indent per shop and company, listing only those approved items: the shop makes
+        one bill per indent, in that company's name."""
+        groups: dict[tuple[str, str], list] = {}
         for l in slip.lines:
             if l.status == "APPROVED":
-                groups.setdefault(l.vendor.strip().lower(), []).append(l)
+                groups.setdefault((l.vendor.strip().lower(), l.company), []).append(l)
         now = clock.now()
         valid_until = (now + timedelta(days=self.s.challan_valid_days)).isoformat(timespec="seconds")
         buyer = self._buyer_names()
@@ -1693,9 +1820,10 @@ class Bot:
         for n, lines in enumerate(groups.values(), start=1):
             no = f"{slip.slip_no}-{n}"
             with self.db.transaction():
-                cid = self.db.run("INSERT INTO challans(challan_no, slip_id, vendor, status, valid_until, created_at) "
-                                  "VALUES (?,?,?,?,?,?)", (no, slip.id, lines[0].vendor, "OPEN", valid_until,
-                                                           now.isoformat(timespec="seconds")))
+                cid = self.db.run("INSERT INTO challans(challan_no, slip_id, vendor, company, status, valid_until, "
+                                  "created_at) VALUES (?,?,?,?,?,?,?)",
+                                  (no, slip.id, lines[0].vendor, lines[0].company, "OPEN", valid_until,
+                                   now.isoformat(timespec="seconds")))
                 for l in lines:
                     self.db.run("UPDATE slip_lines SET challan_id = ? WHERE id = ?", (cid, l.id))
             ch = store.load_challan(self.db, cid)
@@ -1711,8 +1839,9 @@ class Bot:
         return out
 
     def challan_payload(self, ch: Challan) -> dict:
+        # The company the shop bills. Indents from before companies were recorded carry the primary company.
         return {
-            "company": self.roster.company.name,
+            "company": self.roster.company_of(ch.company).name,
             "challan_no": ch.challan_no,
             "slip_no": ch.slip_no,
             "vendor": ch.vendor,
@@ -1734,7 +1863,8 @@ class Bot:
             "decided_at": slip.decided_at,
             "decision_ref": slip.decision_ref,
             "lines": [{"n": l.line_no, "site": l.site_code, "item": l.name, "qty": l.qty, "unit": l.unit,
-                       "vendor": l.vendor, "rate": l.rate, "amount": l.amount, "status": l.status} for l in slip.lines],
+                       "vendor": l.vendor, "rate": l.rate, "amount": l.amount, "status": l.status,
+                       **({"company": l.company} if l.company else {})} for l in slip.lines],
             "approved_total": round(sum(l.amount for l in slip.lines if l.status == "APPROVED"), 2),
         }
 
@@ -1782,11 +1912,13 @@ class Bot:
         else:
             self._buttons(p, f"Done. {headline}\nLogistics has been told.", [list_btn], kind="decision")
 
-        shops = "\n".join(f"🏪 *{c.challan_no}* {c.vendor} — {render.n_items(len(c.lines))}" for c in challans)
+        shops = "\n".join(f"🏪 *{c.challan_no}* {c.vendor}{render.company_tag(c.company, self.roster)} — "
+                          f"{render.n_items(len(c.lines))}" for c in challans)
         code = f"\nVerification code: *{slip.verify_code}*" if slip.verify_code else ""
         to_logistics = headline + reply + dont_buy + code
         if challans:
-            to_logistics += (f"\n\n*Purchase indents* (one per shop):\n{shops}\n\n"
+            per = "one per shop per company" if self.roster.multi_company else "one per shop"
+            to_logistics += (f"\n\n*Purchase indents* ({per}):\n{shops}\n\n"
                              f"Buy only what is on each indent. Hand the shops' bills to "
                              f"{' / '.join(x.name for x in self.roster.bill_recorders())}.")
         self._tell(self.roster.by_role("logistics"), to_logistics, [indents_btn, list_btn] if challans else [list_btn],
@@ -2312,7 +2444,7 @@ class Bot:
         billed = ("(SELECT SUM(bl.amount) FROM bill_lines bl JOIN bills b ON b.id = bl.bill_id "
                   "WHERE bl.slip_line_id = sl.id AND b.status = 'RECORDED')")
         approved = self.db.q(
-            f"SELECT sl.site_code, sl.vendor, COALESCE({billed}, {est}) AS amount FROM slip_lines sl "
+            f"SELECT sl.site_code, sl.vendor, sl.company, COALESCE({billed}, {est}) AS amount FROM slip_lines sl "
             "JOIN slips s ON s.id = sl.slip_id WHERE sl.status = 'APPROVED' AND sl.action = 'BUY' AND s.decided_at >= ?",
             (start,))
         rejected = self.db.one(
@@ -2322,15 +2454,20 @@ class Bot:
         total = sum(r["amount"] for r in approved)
         by_site: dict[str, float] = {}
         by_vendor: dict[str, float] = {}
+        by_company: dict[str, float] = {}
         for r in approved:
             by_site[r["site_code"]] = by_site.get(r["site_code"], 0) + r["amount"]
             by_vendor[r["vendor"]] = by_vendor.get(r["vendor"], 0) + r["amount"]
+            co = self.roster.company_of(r["company"]).label
+            by_company[co] = by_company.get(co, 0) + r["amount"]
         pending = store.pending_slips(self.db)
         undelivered = self.db.one("SELECT COUNT(*) AS n FROM slip_lines WHERE status = 'APPROVED' AND received_qty IS NULL")["n"]
         shorts = self.db.one(
             "SELECT COUNT(*) AS n FROM slip_lines WHERE received_qty IS NOT NULL AND received_qty < qty AND received_at >= ?", (start,))["n"]
         lines = [f"📊 *{now.strftime('%B %Y')} so far*", f"Approved: *{lakh(total)}* across {n_slips} list(s)"
                  + (" _(billed where bills are in, else estimated)_" if total else "")]
+        if by_company and self.roster.multi_company:
+            lines.append("By company: " + " · ".join(f"{k} {lakh(v)}" for k, v in sorted(by_company.items(), key=lambda x: -x[1])))
         if by_site:
             lines.append("By site: " + " · ".join(f"{self.roster.site_name(k)} {lakh(v)}" for k, v in sorted(by_site.items(), key=lambda x: -x[1])))
         if by_vendor:

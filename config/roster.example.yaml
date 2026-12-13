@@ -4,12 +4,25 @@
 
 company:
   name: "Kailash Engineering Company"          # printed on every purchase slip
+  code: KEC                                    # how Abbas says it: "N1 N2 Om Traders KEC"
   address: "22, Deshmesh Market, Port Blair, Andaman and Nicobar Islands"
-  gstin: ""
+  gstin: ""                                    # TODO: printed as "Bill to" on its indents; bills are checked against it
+
+companies:
+  # Other companies that buy material. Every purchase is for ONE company: its indent says "Bill to" that
+  # company, and the shop's GST bill must be made out to it. Abbas must say the company for every item
+  # ("Kailash Construction ke liye: N1 N2 Om Traders") or tap it; nothing goes for approval without it.
+  # Add or change one without editing this file:  purchasebot company "Kailash Construction" --gstin ...
+  - name: "Kailash Construction"
+    code: KC
+    address: "22, Deshmesh Market, Port Blair, Andaman and Nicobar Islands"   # TODO: its registered address
+    gstin: ""                                  # TODO
 
 sites:
   # Aliases are how people write the site in the group; the bot uses them to tell which site
   # a forwarded message is about ("Car Nicobar Sector", "ship to C/N").
+  # company: (optional) the company this site's purchases are normally for. Only a check: the bot still
+  # asks every time, and flags an item bought for the other company. Set it with --sites on 'purchasebot company'.
   - code: NIC
     name: Nicobar
     letter: N            # item refs for this site look like N17

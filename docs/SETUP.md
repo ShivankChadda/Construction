@@ -6,7 +6,8 @@ About half a day of work, spread over one or two days because Meta reviews the d
 
 Fill in a copy of `config/roster.example.yaml` (save it as `config/roster.yaml`):
 
-- KEC's GSTIN, if it should be printed on slips (name and address are already filled in)
+- KEC's GSTIN, and Kailash Construction's GSTIN and registered address (under `companies:`). Each indent prints "Bill to" one of them, and the bot checks every shop bill against that name and GSTIN. If any other entity buys material, add it there too
+- Optional: which company each site's work is normally for (`company: KC` on the site). The bot still asks every time; this only flags an item bought for the other company
 - Your father's full name, initials and title (printed as the signature)
 - Name and WhatsApp number of every engineer and supervisor, and their site
 - Abbas's number, your father's number, and your own (as observer)
@@ -163,6 +164,11 @@ Sit with Abbas and your father, or use three phones whose numbers are in the ros
   docker compose run --rm -v "$PWD/config:/cfg" bot purchasebot person Sowmya --role office --phone 98XXXXXXXX --roster /cfg/roster.yaml
   ```
   Then `docker compose restart bot`. Use `--monitor` to make someone the overseer, `--site NIC` for engineers. A person's phone number is their identity, so update it before they switch numbers. Vendors: edit `config/roster.yaml`.
+- **Add a buying company, or set its GSTIN** (same checks and backup):
+  ```bash
+  docker compose run --rm -v "$PWD/config:/cfg" bot purchasebot company "Kailash Construction" --gstin 35XXXXXXXXXXXXX --address "Port Blair" --roster /cfg/roster.yaml
+  ```
+  Its code (KC) comes from the initials; give `--code` if two companies would get the same one. `--sites DIG,KAM` marks the sites whose work is normally for it. Then `docker compose restart bot`. `purchasebot check` lists the companies.
 - **Records page**: anyone with role approver, observer, accounts, office or logistics sends `records` to the Purchase Desk and gets a private link. The link key is created on first use in `data/records.key`; delete that file to invalidate every link.
 - **Update the bot**: `git pull`, then `docker compose up -d --build`.
 - **Something looks wrong**: `docker compose logs --tail 100 bot`.

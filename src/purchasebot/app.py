@@ -98,11 +98,12 @@ def create_app(bot: Bot | None = None, settings: Settings | None = None, run_sch
         return who
 
     @app.get("/records", response_class=HTMLResponse)
-    def records_page(request: Request, k: str = "", q: str = "", site: str = ""):
+    def records_page(request: Request, k: str = "", q: str = "", site: str = "", company: str = ""):
         who = _reader(k)
         qp = request.query_params  # "from" is a Python keyword, so the dates are read here
         html = records.dashboard_html(bot.db, bot.roster, who, k, q=q[:200], site=site[:10],
-                                      date_from=qp.get("from", "")[:10], date_to=qp.get("to", "")[:10], settings=settings)
+                                      date_from=qp.get("from", "")[:10], date_to=qp.get("to", "")[:10], settings=settings,
+                                      company=company[:10])
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
     @app.get("/records/trace", response_class=HTMLResponse)
@@ -136,7 +137,7 @@ def create_app(bot: Bot | None = None, settings: Settings | None = None, run_sch
                 raise HTTPException(status_code=404, detail="Not found")
             valid = bot.signer.verify(canonical(bot.challan_payload(ch)), ch.signature or "")
             billed = {l.id: billed_qty(bot.db, l.id) for l in ch.lines}
-            return HTMLResponse(_challan_page(ch, bot.roster.company.name, valid, billed, bot.roster.site_name))
+            return HTMLResponse(_challan_page(ch, bot.roster.company_of(ch.company).name, valid, billed, bot.roster.site_name))
         row = bot.db.one("SELECT id, verify_code FROM slips WHERE slip_no = ?", (slip_no,))
         # The code acts as a capability: without it, don't reveal that the slip exists.
         if not row or not row["verify_code"] or not hmac.compare_digest(c.upper(), row["verify_code"]):
@@ -239,7 +240,7 @@ td small{{display:block;color:var(--muted)}} .wrap{{overflow-x:auto}}
 </style></head><body><main>
 <div class="muted">{escape(company)}</div>
 <h1>Purchase indent {escape(ch.challan_no)}</h1>
-<p>To <b>{escape(ch.vendor)}</b></p>
+<p>To <b>{escape(ch.vendor)}</b> · bill to <b>{escape(company)}</b></p>
 {verdict}
 <p>Approved by <b>{escape(ch.decided_by_name or '')}</b> on {clock.fmt(ch.decided_at)}{valid_line}<br>
 Verification code {escape(ch.verify_code or '')}</p>

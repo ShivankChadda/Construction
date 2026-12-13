@@ -119,14 +119,14 @@ def slip_text(slip: Slip, roster: Roster, title: str, show_status: bool = False)
     """The purchase list grouped by shop, because each shop becomes one purchase indent. Every line still says
     which site it is for; items not being bought are listed by site at the end."""
     sites = list(dict.fromkeys(slip.sites() + [n.site_code for n in slip.notes]))
-    shops = slip.shops()
+    groups = slip.shops()
     head = f"🧾 *{slip.slip_no}* — {title}"
-    sub = (f"_{n_items(len(slip.lines))} to buy · {_n(len(shops), 'shop')} = {_n(len(shops), 'indent')} · "
+    sub = (f"_{n_items(len(slip.lines))} to buy · {indent_count(slip)} · "
            f"{_n(len(sites), 'site')} · by {slip.prepared_by_name}_")
     lines = [head, sub]
-    for i, shop in enumerate(shops, start=1):
-        lines += ["", f"🏪 *{i}. {shop.upper()}*"]
-        for l in slip.lines_for_shop(shop):
+    for i, (shop, co) in enumerate(groups, start=1):
+        lines += ["", f"🏪 *{i}. {shop.upper()}*" + company_tag(co, roster)]
+        for l in slip.lines_for_shop(shop, co):
             lines += _line_text(l, roster, show_status, by_shop=True)
     if slip.notes:
         lines += ["", "*Not buying now*"]
@@ -140,10 +140,36 @@ def slip_text(slip: Slip, roster: Roster, title: str, show_status: bool = False)
         st = slip.site_totals(approved_only=approved_only)
         if len(st) > 1:
             lines += ["", "*By site:* " + " · ".join(f"{roster.site_name(s)} ({n})" for s, n, _ in st)]
+        if roster.multi_company:
+            per = [(c, sum(1 for l in slip.lines if l.company == c.code)) for c in roster.companies]
+            per = [(c, n) for c, n in per if n]
+            if len(per) > 1:
+                lines.append("*By company:* " + " · ".join(f"{c.label} ({n})" for c, n in per))
+            missing = len(slip.missing_company())
+            if missing:
+                lines.append(f"⚠️ *Company not chosen* for {n_items(missing)} — every indent must be for one company "
+                             "(its GST bill is made out to it).")
         lines.append(_estimate(slip, approved_only))
     if slip.notes:
         lines.append(f"_Not buying now: {notes_summary(slip.notes)}_")
     return "\n".join(lines)
+
+
+def company_tag(code: str, roster: Roster) -> str:
+    """' · 🏢 Kailash Construction' after a shop's heading, when more than one company buys."""
+    if not roster.multi_company:
+        return ""
+    c = roster.company_by_code(code)
+    return f" · 🏢 {c.label}" if c else " · ⚠️ _company?_"
+
+
+def indent_count(slip: Slip) -> str:
+    """'3 shops = 3 indents', or '2 shops, 3 indents' when a shop supplies both companies."""
+    groups = slip.shops()
+    shops = len({v for v, _ in groups})
+    if shops == len(groups):
+        return f"{_n(shops, 'shop')} = {_n(len(groups), 'indent')}"
+    return f"{_n(shops, 'shop')}, {_n(len(groups), 'indent')} (one per shop per company)"
 
 
 def slip_short(slip: Slip) -> str:
@@ -167,6 +193,10 @@ def bill_text(bill, challan, warnings: list[str], roster: Roster, recorded_by: s
     if challan:
         lines.append(f"Against indent *{challan.challan_no}* ({challan.vendor}, approved by "
                      f"{challan.decided_by_name or '-'} on {clock.fmt(challan.decided_at, with_time=False)})")
+        if roster.multi_company or getattr(bill, "buyer", ""):
+            lines.append(f"🏢 For *{roster.company_of(challan.company).name}*"
+                         + (f" · bill made out to: {bill.buyer or bill.buyer_gstin}" if getattr(bill, "buyer", "")
+                            or getattr(bill, "buyer_gstin", "") else ""))
     if recorded_by:
         lines.append(f"_Recorded by {recorded_by}_")
     if getattr(bill, "tally_ref", ""):
@@ -313,6 +343,10 @@ def help_text(p: Person, roster: Roster) -> str:
             "• *list* — open requirements from all sites (A4 PDF to print) · *list nicobar* — one site\n"
             "• After deciding with Sir, say which shop for each item, by voice or text: _N17 N18 Om Traders 380_, "
             "_N19 nahi mila_, _N20 already sent_, _N21 not needed_. Prices and specs are optional.\n"
+            + (f"• 🏢 Always say the *company*: _{roster.companies[-1].core} ke liye: N17 N18 Om Traders_, or per item "
+               f"_N19 Hira {roster.companies[0].code}_. Codes: "
+               + ", ".join(f"{c.code} = {c.name}" for c in roster.companies) + ". The indent and the shop's bill are in "
+               "that company's name.\n" if roster.multi_company else "") +
             "• Tap 📤 *Send for approval*. Once approved, one signed purchase indent per shop is ready to print.\n"
             "• Give the shops' bills/challans to Krishna — he records them against the indents.\n"
             "• *dispatch Nicobar AN01F3868* + the items (or a 📷 photo of the loading list) — I draft the "
@@ -350,6 +384,8 @@ def help_text(p: Person, roster: Roster) -> str:
             "• When Abbas or Vijay hand you a shop's bill or challan, send me a 📷 *photo* of it. I match it to the "
             "approved indent and flag any price, quantity or item that doesn't match.\n"
             "• Then reply to my message with the *Tally voucher number* (or send *tally BL-12 P-345*).\n"
+            + ("• 🏢 Each indent is for one company — enter the bill in that company's Tally, and I flag a bill made "
+               "out to the wrong company or GSTIN.\n" if roster.multi_company else "") +
             "• When indents are approved you get 🖨 *Indents* to print.\n"
             "• *report* — spend and credit by shop   • *status* — the pipeline   • *find Om Traders* — search"
         )

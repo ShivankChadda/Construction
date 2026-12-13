@@ -72,7 +72,7 @@ def _slip_line(l) -> SlipLine:
         last_vendor=l["last_vendor"], flags=[Flag(**f) for f in json.loads(l["flags"])],
         status=l["status"], dispatched_at=l["dispatched_at"], dispatch_note=l["dispatch_note"],
         received_qty=l["received_qty"], received_at=l["received_at"], action=l["action"], remark=l["remark"],
-        last_rate_name=l["last_rate_name"], challan_id=l["challan_id"],
+        last_rate_name=l["last_rate_name"], challan_id=l["challan_id"], company=l["company"] or "",
     )
 
 
@@ -252,7 +252,7 @@ def _load_challan_row(db: DB, c) -> Challan:
         status=c["status"], verify_code=c["verify_code"], signature=c["signature"], pdf_path=c["pdf_path"],
         valid_until=c["valid_until"], created_at=c["created_at"], billed_at=c["billed_at"],
         decided_by_name=c["decided_by_name"], decided_by_phone=c["decided_by_phone"], decided_at=c["decided_at"],
-        lines=[_slip_line(l) for l in rows],
+        lines=[_slip_line(l) for l in rows], company=c["company"] or "",
     )
 
 
@@ -284,8 +284,8 @@ def billed_qty(db: DB, slip_line_id: int) -> float:
 # ---- bills ----
 
 def load_bill(db: DB, bill_id: int) -> Bill | None:
-    b = db.one("SELECT b.*, c.challan_no FROM bills b LEFT JOIN challans c ON c.id = b.challan_id WHERE b.id = ?",
-               (bill_id,))
+    b = db.one("SELECT b.*, c.challan_no, c.company AS company FROM bills b LEFT JOIN challans c ON c.id = b.challan_id "
+               "WHERE b.id = ?", (bill_id,))
     if not b:
         return None
     lines = [BillLine(id=l["id"], line_no=l["line_no"], name=l["name"], item_key=l["item_key"], qty=l["qty"],
@@ -296,7 +296,8 @@ def load_bill(db: DB, bill_id: int) -> Bill | None:
                 vendor=b["vendor"], printed_vendor=b["printed_vendor"], vendor_bill_no=b["vendor_bill_no"], bill_date=b["bill_date"], status=b["status"],
                 tax_total=b["tax_total"], grand_total=b["grand_total"], media=json.loads(b["media"]),
                 unclear=json.loads(b["unclear"]), submitted_by=b["submitted_by"], created_at=b["created_at"],
-                recorded_at=b["recorded_at"], lines=lines, tally_ref=b["tally_ref"] or "")
+                recorded_at=b["recorded_at"], lines=lines, tally_ref=b["tally_ref"] or "", company=b["company"] or "",
+                buyer=b["buyer"] or "", buyer_gstin=b["buyer_gstin"] or "")
 
 
 def bill_by_ref(db: DB, ref: str) -> Bill | None:

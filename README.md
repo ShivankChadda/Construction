@@ -27,7 +27,7 @@ flowchart LR
   E --> K[Records page<br/>+ Sheets + stock]
 ```
 
-See [`docs/samples/`](docs/samples) for real output from the scripted demo: the A4 requirement list, the pending and signed purchase lists, the per-shop indents, a Delivery Slip, the records page, and the full WhatsApp conversation.
+See [`docs/samples/`](docs/samples) for real output from the scripted demo: the A4 requirement list, the pending and signed purchase lists, the indents (one per shop per company; `PS-0002-2_indent_KC.png` is a Kailash Construction one), a Delivery Slip, the records page, and the full WhatsApp conversation.
 
 ## What stops leakage
 
@@ -37,7 +37,7 @@ See [`docs/samples/`](docs/samples) for real output from the scripted demo: the 
 | Buying more than asked | **"Buying 60 bag; site asked for 50"** |
 | Inflated rates | The approver sees the last rate paid for every item (bills + Zoho Books), and each shop bill is checked: **"Rate ₹450 is 12% above last ₹400 (Om Traders, 01 Sep)"** |
 | Billing for things not approved | Each shop bill is matched to its signed indent: **"Not on indent PS-0042-1 — was not approved"**, **"Billed 60 bag; approved 50 bag"** |
-| Supplying against an old or copied approval | Indents are per shop, signed, valid 7 days, and show **"already billed"** on the QR page once billed |
+| Supplying against an old or copied approval | Indents are per shop and company, signed, valid 7 days, and show **"already billed"** on the QR page once billed |
 | New or friendly vendors | Vendors not on the approved list are flagged **"New vendor"** |
 | Buying the same thing twice | **"Already bought 40 bag for Nicobar on 10 Oct (PS-0001)"** |
 | Requirements invented at the office | Every requirement keeps the original group message and who forwarded it; the site engineer gets a copy of what was logged in their name |
@@ -47,6 +47,7 @@ See [`docs/samples/`](docs/samples) for real output from the scripted demo: the 
 | Approving an outdated version | Each slip has a version. Approving an old message after Abbas changed the slip does nothing |
 | Dispatching what was never bought | Every Delivery Slip line is traced to an approved indent and a recorded bill: **"No shop bill recorded yet for indent PS-0042-2"**, **"Sending 60 bag; indent approved 50"**, **"Not on any approved indent"**. Alerts print on the slip itself |
 | "It never reached site" | Numbered Delivery Slip with vehicle number, signed and ticked at site; the photo is kept with the record. The records page shows the full trail from the original group message |
+| A bill in the wrong company's name (lost GST credit, mixed-up books) | Every item is for one company (Kailash Engineering or Kailash Construction); nothing goes for approval until it is chosen. Each indent is for one shop **and one company** and prints *Bill to* with its GSTIN. Krishna's bill is checked against it: **"Bill is made out to Kailash Engineering Company, but PS-0042-2 is for Kailash Construction"**. The Tally prompt names the company |
 | The buyer approving his own bills | Bills are recorded by accounts (Krishna), not by the person who bought. Each bill gets its Tally voucher number; a reused voucher is flagged |
 | Things quietly stuck | `status` and the morning list show items waiting for a decision, indents not billed, bills without a Tally voucher, goods bought but not sent, and slips not confirmed |
 
@@ -60,9 +61,9 @@ The group keeps running the company exactly as it does now. The AI works alongsi
 |---|---|
 | Engineers, supervisors | **Nothing new for requirements.** They keep posting in the group. Deliveries now come with a printed **Delivery Slip**: tick, sign, and send a photo of it. |
 | Himani, Sowmya (office) | Forward requirement posts from the group to the Purchase Desk (select several, forward once). Print the consolidated list for Abbas, and the approved indents. **Himani** (`monitor`) also gets the morning list of anything stuck. |
-| Abbas | Decides with Sir, then sends the decision by voice/text. Buys against indents, hands bills to Krishna, and issues a Delivery Slip for each consignment. |
+| Abbas | Decides with Sir, then sends the decision by voice/text, **always naming the company** (*"Kailash Construction ke liye: …"*, or taps it). Buys against indents, hands bills to Krishna, and issues a Delivery Slip for each consignment. |
 | Sir | Approves purchase lists in his chat ("haan", "3 nahi"). Hears about bills only when they don't match, and about short deliveries. |
-| Krishna | Records each bill against its indent and links its Tally voucher. Receives every Delivery Slip. |
+| Krishna | Records each bill against its indent (the bot checks it is made out to the right company) and links its Tally voucher in that company's books. Receives every Delivery Slip. |
 | Vijay | Collects printed indents, buys, returns bills to Krishna. |
 | Shivank | One line per stage, the evening summary, `status`, and the records page. |
 

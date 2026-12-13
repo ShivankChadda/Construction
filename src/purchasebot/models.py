@@ -107,6 +107,7 @@ class SlipLine:
     remark: str = ""
     last_rate_name: str | None = None
     challan_id: int | None = None
+    company: str = ""  # code of the buying company
 
     def flag_codes(self) -> set[str]:
         return {f.code for f in self.flags}
@@ -214,12 +215,16 @@ class Slip:
     def lines_for_site(self, site_code: str) -> list[SlipLine]:
         return [l for l in self.lines if l.site_code == site_code]
 
-    def shops(self) -> list[str]:
-        """Shops in the order their lines appear: one purchase indent each."""
-        return list(OrderedDict.fromkeys(l.vendor for l in self.lines))
+    def shops(self) -> list[tuple[str, str]]:
+        """(shop, company) in the order their lines appear: one purchase indent each, because the shop bills
+        each company separately."""
+        return list(OrderedDict.fromkeys((l.vendor, l.company) for l in self.lines))
 
-    def lines_for_shop(self, vendor: str) -> list[SlipLine]:
-        return [l for l in self.lines if l.vendor == vendor]
+    def lines_for_shop(self, vendor: str, company: str | None = None) -> list[SlipLine]:
+        return [l for l in self.lines if l.vendor == vendor and (company is None or l.company == company)]
+
+    def missing_company(self) -> list[SlipLine]:
+        return [l for l in self.lines if not l.company]
 
     def site_totals(self, approved_only: bool = False) -> list[tuple[str, int, float]]:
         totals: OrderedDict[str, list] = OrderedDict()
@@ -263,6 +268,7 @@ class Challan:
     decided_by_phone: str | None
     decided_at: str | None
     lines: list[SlipLine] = field(default_factory=list)
+    company: str = ""  # code of the company the shop must bill
 
 
 @dataclass
@@ -299,6 +305,9 @@ class Bill:
     recorded_at: str | None
     lines: list[BillLine] = field(default_factory=list)
     tally_ref: str = ""
+    company: str = ""       # the indent's company: who the bill should be made out to
+    buyer: str = ""         # who it is made out to, as printed on the bill
+    buyer_gstin: str = ""
 
     @property
     def lines_total(self) -> float:

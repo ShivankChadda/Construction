@@ -30,7 +30,7 @@ from reportlab.platypus import (
 from . import clock
 from .fmt import inr, qty
 from .models import APPROVED, CANCELLED, DROP, PARTIAL, PENDING_STOCK, REJECTED, SENT, Challan, Dispatch, Slip
-from .roster import Roster
+from .roster import Company, Roster
 
 INK = colors.HexColor("#1F2933")
 MUTED = colors.HexColor("#6B7280")
@@ -143,8 +143,8 @@ def _page_decorator(slip_no: str, footer: str, watermark: str | None):
     return draw
 
 
-def _header(roster: Roster, title: str, right_lines: list[str]) -> Table:
-    co = roster.company
+def _header(roster: Roster, title: str, right_lines: list[str], company: Company | None = None) -> Table:
+    co = company or roster.company
     left = [_p(_e(co.name), "h1")]
     if co.address:
         left.append(_p(_e(co.address), "small"))
@@ -199,10 +199,12 @@ def render_slip_pdf(slip: Slip, roster: Roster, out_path: str | Path, verify_url
     story: list = []
 
     when = slip.submitted_at or slip.created_at
+    codes = {l.company for l in slip.lines}
+    letterhead = roster.company_by_code(codes.pop()) if len(codes) == 1 else None
     story.append(_header(roster, "PURCHASE LIST", [
         f"<b>{slip.slip_no}</b>" + (f"  (revision {slip.version})" if slip.version > 1 else ""),
         f"Date: {clock.fmt(when, with_time=False)}",
-    ]))
+    ], company=letterhead))
     story.append(Spacer(1, 6))
     story.append(_status_banner(slip))
     story.append(Spacer(1, 6))
@@ -214,21 +216,27 @@ def render_slip_pdf(slip: Slip, roster: Roster, out_path: str | Path, verify_url
 
     # ---- lines grouped by shop: each shop becomes one purchase indent ----
     col_w = [8 * mm, 52 * mm, 22 * mm, 17 * mm, 31 * mm, 22 * mm, 28 * mm]
-    # Indents are numbered at approval over the shops with an approved line, in list order.
-    indent_shops = list(dict.fromkeys(l.vendor.strip().lower() for l in slip.lines if l.status == APPROVED))
-    for n_shop, shop in enumerate(slip.shops(), start=1):
-        lines = slip.lines_for_shop(shop)
+    # Indents are numbered at approval over the (shop, company) groups with an approved line, in list order.
+    indent_shops = list(dict.fromkeys((l.vendor.strip().lower(), l.company) for l in slip.lines
+                                      if l.status == APPROVED))
+    for n_shop, (shop, co_code) in enumerate(slip.shops(), start=1):
+        lines = slip.lines_for_shop(shop, co_code)
         sites = list(dict.fromkeys(l.site_code for l in lines))
         sub = "Sites: " + _e(", ".join(roster.site_name(x) for x in sites))
-        key = shop.strip().lower()
+        key = (shop.strip().lower(), co_code)
         if not decided:
             tag = "gets its own indent once approved"
         elif key in indent_shops:
             tag = f"Indent {slip.slip_no}-{indent_shops.index(key) + 1}"
         else:
             tag = "no indent - not approved"
-        story.append(_p(f"{n_shop}. {_e(shop.upper())}&nbsp;&nbsp;<font name='Helvetica' size=7 color='#6B7280'>"
-                        f"{tag}  ·  {sub}</font>", "h2"))
+        bill_to = ""
+        if roster.multi_company:
+            name = roster.company_name(co_code)
+            bill_to = (f"&nbsp;&nbsp;<font size=9 color='#1D4ED8'>for {_e(name)}</font>" if name else
+                       "&nbsp;&nbsp;<font size=9 color='#B91C1C'>COMPANY NOT CHOSEN</font>")
+        story.append(_p(f"{n_shop}. {_e(shop.upper())}{bill_to}&nbsp;&nbsp;<font name='Helvetica' size=7 "
+                        f"color='#6B7280'>{tag}  ·  {sub}</font>", "h2"))
         rows = [[_p("<b>#</b>"), _p("<b>Item</b>"), _p("<b>For site</b>"), _p("<b>Qty</b>", "cellr"),
                  _p("<b>Last rate</b>"), _p("<b>Est. value</b>", "cellr"), _p("<b>Status</b>")]]
         styles = []
@@ -413,18 +421,31 @@ def _indent_story(ch: Challan, roster: Roster, verify_url: str = "", buyer: str 
     right = [f"<b>{ch.challan_no}</b>", f"Date: {clock.fmt(ch.decided_at or ch.created_at, with_time=False)}"]
     if ch.valid_until:
         right.append(f"Valid until: <b>{clock.fmt(ch.valid_until, with_time=False)}</b>")
+    co = roster.company_of(ch.company)
     banner = (_banner("CANCELLED - DO NOT SUPPLY", GREY) if ch.status == CANCELLED
               else _banner("APPROVED PURCHASE INDENT - SUPPLY ON CREDIT", GREEN))
-    story: list = [_header(roster, "PURCHASE INDENT", right), Spacer(1, 6), banner, Spacer(1, 8)]
-    co = roster.company
-    story.append(_p("TO", "label"))
-    story.append(_p(f"<b>{_e(ch.vendor)}</b>", "h1"))
-    story.append(Spacer(1, 4))
+    story: list = [_header(roster, "PURCHASE INDENT", right, company=co), Spacer(1, 6), banner, Spacer(1, 8)]
+    # Who supplies, and who the bill must be made out to: the company decides the GST books it goes into.
+    to_cell = [_p("TO (SUPPLIER)", "label"), _p(f"<b>{_e(ch.vendor)}</b>", "h1")]
+    bill_cell = [_p("BILL TO - MAKE YOUR BILL OUT TO", "label"), _p(f"<b>{_e(co.name)}</b>", "h1")]
+    if co.address:
+        bill_cell.append(_p(_e(co.address), "small"))
+    bill_cell.append(_p(f"GSTIN: <b>{_e(co.gstin)}</b>" if co.gstin else "GSTIN: -", "body"))
+    parties = Table([[to_cell, bill_cell]], colWidths=[80 * mm, 100 * mm])
+    parties.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("BOX", (1, 0), (1, 0), 1.2, STAMP_BLUE),
+        ("LEFTPADDING", (0, 0), (0, 0), 0),
+        ("LEFTPADDING", (1, 0), (1, 0), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    story += [parties, Spacer(1, 6)]
     who = f"our representative <b>{_e(buyer)}</b>" if buyer else "our representative"
     story.append(_p(f"Please supply the items below to {who} on credit, against this indent. "
-                    f"Bill to <b>{_e(co.name)}</b>" + (f", {_e(co.address)}" if co.address else "") +
-                    (f", GSTIN {_e(co.gstin)}" if co.gstin else "") +
-                    f". Please write <b>{ch.challan_no}</b> on your bill or challan.", "body"))
+                    f"<b>Make the bill out to {_e(co.name)}</b>" + (f" (GSTIN {_e(co.gstin)})" if co.gstin else "") +
+                    f" - a bill in any other name cannot be accepted. Please write <b>{ch.challan_no}</b> on your "
+                    "bill or challan.", "body"))
     story.append(Spacer(1, 6))
     rows = [[_p("<b>#</b>"), _p("<b>Item</b>"), _p("<b>Qty</b>", "cellr"), _p("<b>Unit</b>"), _p("<b>For site</b>")]]
     for i, l in enumerate(ch.lines, start=1):
@@ -629,8 +650,12 @@ def render_requirements_pdf(items: list[dict], roster: Roster, out_path: str | P
         story.append(_p(f"{_e(site.name.upper())}  ({len(rows_in)} items)" +
                         (f"&nbsp;&nbsp;<font name='Helvetica' size=7 color='#6B7280'>{_e(engineers)}</font>"
                          if engineers else ""), "h2"))
+        multi = roster.multi_company
         rows = [[_p("<b>Ref</b>"), _p("<b>Item</b>"), _p("<b>Qty</b>", "cellr"), _p("<b>Req. / asked</b>"),
-                 _p("<b>Buy from (shop)</b>"), _p("<b>Rate</b>"), _p("<b>Skip</b>")]]
+                 _p("<b>Buy from (shop)</b>"), _p("<b>Rate</b>")] + ([_p("<b>Company</b>")] if multi else [])
+                + [_p("<b>Skip</b>")]]
+        usual = roster.company_by_code(site.company)
+        hint = _p(f"<font size=6.5 color='#9CA3AF'>usually {_e(usual.code)}</font>") if usual else ""
         for it in rows_in:
             name = _e(it["name"]) + (f"<br/><font size=6.5 color='#6B7280'>{_e(it['spec'])}</font>" if it.get("spec") else "")
             if it.get("urgent"):
@@ -640,21 +665,28 @@ def render_requirements_pdf(items: list[dict], roster: Roster, out_path: str | P
             rows.append([_p(f"<b>{_e(it['ref'])}</b>"), _p(name), _p(f"{qty(it['qty'])} {_e(it['unit'])}", "cellr"),
                          _p(f"{_e(it['req_no'])}<br/><font size=6.5 color='#6B7280'>"
                             f"{clock.fmt(it['submitted_at'], with_time=False)}</font>"),
-                         "", "", TickBox(3.6 * mm)])
-        t = Table(rows, colWidths=[12 * mm, 57 * mm, 20 * mm, 27 * mm, 36 * mm, 16 * mm, 12 * mm], repeatRows=1)
+                         "", ""] + ([hint] if multi else []) + [TickBox(3.6 * mm)])
+        widths = ([12, 48, 18, 25, 33, 16, 16, 12] if multi else [12, 57, 20, 27, 36, 16, 12])
+        t = Table(rows, colWidths=[w * mm for w in widths], repeatRows=1)
         t.setStyle(TableStyle([
             ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ZEBRA]),
-            ("LINEBELOW", (4, 1), (5, -1), 0.3, RULE),
+            ("LINEBELOW", (4, 1), (6 if multi else 5, -1), 0.3, RULE),
             ("TOPPADDING", (0, 0), (-1, -1), 3),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ]))
         story.append(t)
     story.append(Spacer(1, 6))
-    story.append(_p("Write the shop and agreed rate against each item, tick <b>Skip</b> for items not to buy, then "
-                    "send the decision to the purchase bot (voice or text), e.g. \"N1 N2 Om Traders 380, N3 skip\".",
-                    "small"))
+    if roster.multi_company:
+        codes = ", ".join(f"<b>{_e(c.code)}</b> = {_e(c.name)}" for c in roster.companies)
+        story.append(_p("Write the shop, agreed rate and <b>company</b> against each item, tick <b>Skip</b> for items "
+                        f"not to buy ({codes}), then send the decision to the purchase bot (voice or text), e.g. "
+                        f"\"{_e(roster.companies[-1].core)} ke liye: N1 N2 Om Traders 380, N3 skip\".", "small"))
+    else:
+        story.append(_p("Write the shop and agreed rate against each item, tick <b>Skip</b> for items not to buy, then "
+                        "send the decision to the purchase bot (voice or text), e.g. \"N1 N2 Om Traders 380, N3 skip\".",
+                        "small"))
     doc.build(story, onFirstPage=_page_decorator("Requirement list", "Generated by the purchase approval bot", None),
               onLaterPages=_page_decorator("Requirement list", "Generated by the purchase approval bot", None))
     return out
