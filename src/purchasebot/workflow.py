@@ -54,6 +54,44 @@ log = logging.getLogger(__name__)
 WINDOW = timedelta(hours=23, minutes=30)
 
 HELP_WORDS = {"help", "menu", "start", "hi", "hello", "namaste", "madad", "?"}
+# Greetings, compared with repeated letters squeezed ("helllo" -> "helo", "good morning" -> "god morning").
+_GREETINGS = {"hi", "hey", "helo", "hlo", "hy", "hai there", "namaste", "namaskar", "namskar", "pranam", "salam",
+              "asalamualaikum", "asalam alaikum", "salam alaikum", "ram ram", "jai shri ram", "gm", "god morning",
+              "god afternon", "god evening", "start", "help", "menu", "madad"}
+_GREETING_FILLER = {"sir", "ji", "bhai", "bhaiya", "team", "al", "everyone", "there", "bot", "desk", "purchase", "kec",
+                    "madam", "mam", "dear", "boss", "uncle", "to", "you", "again", "guys", "friends", "please"}
+# Questions about the bot itself, rather than about material.
+_HELP_QUESTIONS = re.compile(
+    r"\b(what\s*(is|s)?\s+(my|mera)\s+(role|job|work|kaam)|my role|who am i|what am i|"
+    r"what (can|should|do) i do|what do i (do|send|type|write)|how (does|do) (this|it|you) work|how (it|this) works|"
+    r"how (to|do i|can i|should i) use|what (is|are) (this|you)|who are you|what can you do|i need help|help me|"
+    r"(mera|meri|mere) (role|kaam|kam|duty|job)|(mujhe|hume|humein|hamein|hamko|mujhko) kya karna|kya karna (hai|h)\b|"
+    r"kaise (use|chalaye|chalana|chalate|kare|karu|karein|karte)|(ye|yeh|yah) kya (hai|h)\b|(aap|ap|tum) kaun|"
+    r"kya kar sakt|commands?|options)\b")
+
+
+def _squeeze(text: str) -> list[str]:
+    t = re.sub(r"[^a-z\s]", " ", text.lower())
+    return [re.sub(r"(.)\1+", r"\1", w) for w in t.split()]
+
+
+def is_greeting(text: str) -> bool:
+    """'helllo!', 'Good morning sir', 'Namaste ji 🙏' — but not 'hello cement 50 bag'."""
+    if re.search(r"\d", text):
+        return False
+    words = _squeeze(text)
+    if not words or len(words) > 5:
+        return False
+    for n in (3, 2, 1):
+        if " ".join(words[:n]) in _GREETINGS:
+            return all(w in _GREETING_FILLER for w in words[n:])
+    return False
+
+
+def is_help_question(text: str) -> bool:
+    """'What is my role?', 'how does this work', 'mujhe kya karna hai' — short, no quantities."""
+    t = re.sub(r"[^a-z\s]", " ", text.lower())
+    return not re.search(r"\d", text) and len(t.split()) <= 10 and bool(_HELP_QUESTIONS.search(" ".join(t.split())))
 # A photo or message that is a shop's bill rather than a requirement list.
 BILL_WORDS = re.compile(r"\b(bill|invoice|cash ?memo|challan|receipt|parchi|purchi)\b", re.IGNORECASE)
 # A photo from a site that is the signed delivery slip coming back.
@@ -166,7 +204,8 @@ class Bot:
                     self._ask_confirm(p, slip, int(ver), d, f"{msg.text} (reaction)", msg.wamid)
             return
         text = msg.text.strip()
-        if text.lower() in HELP_WORDS and msg.kind == "text":
+        if msg.kind == "text" and (text.lower() in HELP_WORDS or is_greeting(text)
+                                   or (not msg.context_id and is_help_question(text))):
             self._db_state_clear_if(p, ("QUERY", "PARTIAL_CONFIRM", "VOICE_CONFIRM", "GRN_DETAIL"))
             return self._text(p, render.help_text(p, self.roster))
         if msg.context_id:
@@ -189,8 +228,11 @@ class Bot:
         self.db.audit(msg.phone, "unknown_sender", "", name=msg.profile_name, text=msg.text[:200])
         if self.db.kv_get(key) != today:
             self.db.kv_set(key, today)
-            self.wa.send_text(msg.phone, "This number is not registered with the purchase system. "
-                                         "Please ask the office to add you.")
+            office = [x.name for x in self.roster.people if x.monitor] or [x.name for x in self.roster.by_role("office")]
+            self.wa.send_text(msg.phone, f"🙏 Namaste! This is the *Purchase Desk* of {self.roster.company.name}. "
+                                         "Your number isn't registered with me yet, so I can't help with this. "
+                                         f"Please ask {' or '.join(office[:2]) or 'the office'} to add you, then "
+                                         "send *hi* again.")
 
     # ================================================================ sending
 
@@ -589,10 +631,16 @@ class Bot:
             if draft:
                 return self._text(sender, "I couldn't see any change to your list in that. Send e.g. \"cement 60 bag\" "
                                           "or \"remove sand\", or tap ✅ Confirm on the list above.")
-            hint = ("\n\nNot understood: " + "; ".join(f"\"{u}\"" for u in parsed.unclear[:3])) if parsed.unclear else ""
-            return self._text(sender, "I couldn't find any materials in that message.\n"
-                                      "Send like:\n_Cement 50 bag_\n_Sariya 12mm 2 ton_\n_Balu 3 truck_"
-                                      "\nOr send a voice note / photo of the list." + hint)
+            said = (content.text or "").strip()
+            if said.endswith("?") or re.match(r"(?i)(what|who|how|why|when|where|which|kya|kab|kaise|kyun|kaun|kahan)\b", said):
+                # A question, not a list: answer with what the bot does, not with an error.
+                return self._text(sender, "🙂 I'm the purchase assistant, so I can't answer that one. For anything "
+                                          "else, please ask in the group or call the office.\n\n"
+                                  + render.help_text(sender, self.roster))
+            return self._text(sender, "🙂 I didn't find any materials in that, so nothing was noted.\n"
+                                      "To send a requirement, write one item per line, like:\n_Cement 50 bag_\n"
+                                      "_Sariya 12mm 2 ton_\n_Balu 3 truck_\nOr send a 🎙 voice note or a 📷 photo "
+                                      "of the list.\n\nSend *hi* to see everything I can do.")
         now = clock.now_iso()
         with self.db.transaction():
             if draft_id is None:

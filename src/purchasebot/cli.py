@@ -420,6 +420,8 @@ def simulate(db_path: str, fresh: bool = False) -> None:
     import shutil
 
     logging.getLogger("purchasebot.signing").setLevel(logging.ERROR)  # its pretend key needs no backing up
+    for noisy in ("httpx", "anthropic", "httpcore"):  # one log line per AI call would bury the conversation
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
     if fresh and Path(db_path).parent.is_dir():
         Harness(db_path)  # refuses a folder that holds real data before anything is deleted

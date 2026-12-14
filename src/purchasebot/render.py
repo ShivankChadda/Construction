@@ -324,10 +324,45 @@ def stock_text(rows: list[dict], roster: Roster, site_code: str | None = None) -
     return "\n".join(out)
 
 
+ROLE_LABELS = {"engineer": "Site engineer", "logistics": "Logistics head", "approver": "Approver",
+               "observer": "Observer", "accounts": "Accounts", "office": "Office", "buyer": "Buyer"}
+ROLE_ABOUT = {
+    "engineer": "you tell me what your site needs, and confirm what reaches the site",
+    "logistics": "you decide the shops with Sir, buy against the approved indents, and send material to the sites",
+    "approver": "only your *yes* turns a purchase list into signed purchase indents",
+    "observer": "you see every step and every record; you don't approve anything",
+    "accounts": "you record each shop's bill against its indent, with its Tally voucher",
+    "office": "you forward the group's requirements to me, and print the lists and indents",
+    "buyer": "you take the printed indents to the shops and bring the bills back",
+}
+
+
+def role_intro(p: Person, roster: Roster) -> str:
+    """Who the bot is and who this person is set up as, in plain words: the first thing a new person needs."""
+    label = ROLE_LABELS.get(p.role, p.role.title())
+    if p.role == "engineer" and p.site:
+        label += f" — {roster.site_name(p.site)}"
+    if p.monitor:
+        label += " (oversees the process)"
+    return (f"🙏 Namaste {p.name}! I'm the *Purchase Desk*, the purchase assistant of {roster.company.name}.\n"
+            f"You're set up as *{label}*: {ROLE_ABOUT.get(p.role, 'you get updates at each step')}.\n\n"
+            "*What you can do:*\n")
+
+
+def help_footer(p: Person, roster: Roster) -> str:
+    office = [x.name for x in roster.people if x.monitor and x.phone != p.phone] or \
+             [x.name for x in roster.by_role("office") if x.phone != p.phone]
+    ask = f"ask {' or '.join(office[:2])} at the office" if office else "ask the office"
+    return f"\n\n_Send *hi* any time to see this again. Something wrong, like your role or site? Please {ask}._"
+
+
 def help_text(p: Person, roster: Roster) -> str:
+    return role_intro(p, roster) + _help_body(p, roster) + help_footer(p, roster)
+
+
+def _help_body(p: Person, roster: Roster) -> str:
     if p.role == "engineer":
         return (
-            f"🙏 Namaste {p.name}. Site: *{roster.site_name(p.site)}*\n\n"
             "• Keep posting your material list in the group as now — the office forwards it to me. You can also "
             "send it here: type it, send a 🎙 *voice note*, or a 📷 *photo* of the list.\n"
             "  _Saaman ki list group mein bhejiye — office mujhe aage bhej dega._\n"
@@ -339,7 +374,6 @@ def help_text(p: Person, roster: Roster) -> str:
         )
     if p.role == "logistics":
         return (
-            f"🙏 Namaste {p.name}.\n\n"
             "• *list* — open requirements from all sites (A4 PDF to print) · *list nicobar* — one site\n"
             "• After deciding with Sir, say which shop for each item, by voice or text: _N17 N18 Om Traders 380_, "
             "_N19 nahi mila_, _N20 already sent_, _N21 not needed_. Prices and specs are optional.\n"
@@ -356,7 +390,6 @@ def help_text(p: Person, roster: Roster) -> str:
         )
     if p.role == "office":
         return (
-            f"🙏 Namaste {p.name}.\n\n"
             "• Watch the *Kailash Material* group. When a site posts a requirement, *forward* it to me "
             "(text, photo or voice). Forward several at once if you like.\n"
             "• I log it by site and tell you when the consolidated list is ready. Tap 🖨 *Full list* to print it "
@@ -368,7 +401,6 @@ def help_text(p: Person, roster: Roster) -> str:
         )
     if p.role == "approver":
         return (
-            f"🙏 Namaste {p.name}.\n\n"
             "Purchase lists come to you here, grouped by shop, with the PDF on top. Reply to the list:\n"
             "• *yes* / *haan* / 👍 — approve everything\n"
             "• *no* / *nahi* — reject\n"
@@ -380,7 +412,6 @@ def help_text(p: Person, roster: Roster) -> str:
         )
     if p.role == "accounts":
         return (
-            f"🙏 Namaste {p.name}.\n\n"
             "• When Abbas or Vijay hand you a shop's bill or challan, send me a 📷 *photo* of it. I match it to the "
             "approved indent and flag any price, quantity or item that doesn't match.\n"
             "• Then reply to my message with the *Tally voucher number* (or send *tally BL-12 P-345*).\n"
@@ -391,9 +422,11 @@ def help_text(p: Person, roster: Roster) -> str:
             "• *lists* — latest decided lists   • *PS-6* — that list's PDF and indents again"
         )
     if p.role == "buyer":
-        return (f"🙏 Namaste {p.name}. Approved purchase indents are printed at the office. Take the indent to the "
-                "shop, buy only what is on it, and bring the shop's bill or challan back to Krishna.")
-    return (f"🙏 Namaste {p.name}. You get short updates at each step, with buttons to open the documents.\n"
+        return ("• Approved purchase indents are printed at the office. Take each indent to its shop, buy only what "
+                "is on it, and bring the shop's bill or challan back to "
+                + (" / ".join(x.name for x in roster.bill_recorders()) or "accounts") + ".\n"
+                "• You get a short message when indents are ready to collect.")
+    return ("• You get one short update at each step, with buttons to open the documents.\n"
             "• *status* — where everything stands   • *records* — the records page\n"
             "• *find cement* — search   • *report* — this month's spend   • *pending* — lists waiting for approval\n"
             "• *lists* — latest decided lists   • *PS-6* — that list's PDF again")
