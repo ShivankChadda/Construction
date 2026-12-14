@@ -363,6 +363,13 @@ def set_person(text: str, name: str, *, role: str | None = None, phone: str | No
         return "".join(lines)
 
     stop = next((i for i in entries if i > target), end)
+    if role is not None and role != "engineer" and site is None:
+        # Only engineers belong to a site: drop the old one so the roster doesn't say "observer · Nicobar".
+        for i in range(target + 1, _trim(lines, target, stop)):
+            if re.match(r"^\s*site\s*:", lines[i]):
+                del lines[i]
+                stop -= 1
+                break
     _set_keys(lines, target, stop, " " * lines[target].index("name"), values)
     return "".join(lines)
 

@@ -168,7 +168,7 @@ def _person(path: str, args) -> None:
     roster = _edit_roster(path, lambda text, _: set_person(
         text, args.name, role=args.role, phone=args.phone, site=args.site, monitor=args.monitor))
     p = next(x for x in roster.people if x.name.lower() == args.name.strip().lower())
-    extra = f" · site {p.site}" if p.site else ""
+    extra = f" · site {p.site}" if p.site and p.role == "engineer" else ""
     print(f"✔ {p.name}: {p.role}{' (monitor)' if p.monitor else ''} · {p.short_phone}{extra}")
     print("  Restart the bot for it to take effect.")
 

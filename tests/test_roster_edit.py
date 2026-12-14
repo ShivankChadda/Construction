@@ -147,3 +147,11 @@ def test_simulator_keeps_its_own_database_pdfs_and_key(tmp_path, monkeypatch, ca
     assert (live / "pdfs" / "PS-0001_APPROVED.pdf").read_text() == "REAL"  # the real PDF is untouched
     assert not (live / "signing.key").exists()
     assert DB(live / "purchasebot.db").one("SELECT COUNT(*) AS n FROM slips")["n"] == 0
+
+
+def test_engineer_made_observer_loses_the_site(roster_file, capsys):
+    main(["person", "Shivank", "--role", "engineer", "--site", "NIC", "--roster", str(roster_file)])
+    main(["person", "Shivank", "--role", "observer", "--roster", str(roster_file)])
+    p = _person(roster_file, "Shivank")
+    assert (p.role, p.site) == ("observer", "")
+    assert capsys.readouterr().out.splitlines()[-2] == "✔ Shivank: observer · +91 XXXXX X0006"
