@@ -53,7 +53,9 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("google-setup", help="create the Drive folder and Purchase Register sheet")
     sub.add_parser("tick", help="run reminders / digest / backup / sync once")
     sim = sub.add_parser("simulate", help="chat with the bot in the terminal (no WhatsApp needed)")
-    sim.add_argument("--db", default="data/simulator.db")
+    sim.add_argument("--db", default="data/sandbox/simulator.db",
+                     help="the pretend database; its folder also gets the pretend PDFs (never the real ones)")
+    sim.add_argument("--fresh", action="store_true", help="forget everything from earlier play and start again")
     d = sub.add_parser("demo", help="run a scripted end-to-end scenario and write sample PDFs")
     d.add_argument("--out", default="data/demo")
     args = ap.parse_args(argv)
@@ -94,7 +96,7 @@ def main(argv: list[str] | None = None) -> None:
 
         build_bot(get_settings()).tick()
     elif args.cmd == "simulate":
-        simulate(args.db)
+        simulate(args.db, fresh=args.fresh)
     elif args.cmd == "demo":
         demo(Path(args.out))
 
@@ -317,17 +319,29 @@ class Harness:
 
         settings = get_settings()
         base = out_dir or Path(db_path).parent
-        overrides = {"pdf_dir": str(base / "pdfs"), "backup_dir": str(base / "backups"),
-                     "signing_key_path": str(base / "signing.key"), "google_auth_mode": "none",
-                     "forward_batch_seconds": 0}
+        live = {Path(settings.database_path).resolve(), Path(settings.pdf_dir).resolve(), Path(settings.backup_dir).resolve(),
+                Path(settings.signing_key_path).resolve()}
+        if {Path(db_path).resolve(), (base / "pdfs").resolve(), (base / "backups").resolve(),
+                (base / "signing.key").resolve()} & live:
+            raise SystemExit(f"✘ {base} holds the real database, PDFs or signing key. Use another folder, "
+                             "e.g. --db data/sandbox/simulator.db")
+        # Pretend data only: its own database, PDFs and signing key (so nothing it prints verifies as genuine),
+        # no Google Sheets, no Zoho.
+        overrides = {"database_path": str(db_path), "pdf_dir": str(base / "pdfs"), "backup_dir": str(base / "backups"),
+                     "signing_key": "", "signing_key_path": str(base / "signing.key"), "google_auth_mode": "none",
+                     "zoho_refresh_token": "", "forward_batch_seconds": 0}
+        live_db = Path(settings.database_path)
         settings = settings.model_copy(update=overrides)
         self.echo = echo
         self.wa = FakeWhatsApp()
         self.wa.listeners.append(self._print)
         self.roster = load_roster(resolve_roster_path(settings))
         parser = ClaudeParser(settings.claude_model, settings.claude_effort) if settings.anthropic_api_key else RuleParser()
+        db = DB(db_path)
+        if out_dir is None and live_db.is_file():
+            _copy_rates(live_db, db)
         self.bot = build_bot(settings, wa=self.wa, parser=parser, speech=ScriptedSpeech(), roster=self.roster,
-                             db=DB(db_path), use_google=False)
+                             db=db, use_google=False)
         self._ids = itertools.count(1)
 
     def _print(self, s) -> None:
@@ -382,15 +396,43 @@ class Harness:
         self.bot.handle(Incoming(wamid=self._wamid(), phone=p.phone, kind="button", button_id=bid, text=title))
 
 
-def simulate(db_path: str) -> None:
+def _copy_rates(live: Path, db) -> None:
+    """Past purchase rates from the real database (read only), so the pretend lists show real last rates."""
+    import sqlite3
+
+    if db.one("SELECT COUNT(*) AS n FROM rate_history")["n"]:
+        return
+    try:
+        src = sqlite3.connect(f"file:{live}?mode=ro", uri=True)
+        src.row_factory = sqlite3.Row
+        rows = src.execute("SELECT * FROM rate_history").fetchall()
+        src.close()
+    except sqlite3.Error:
+        return
+    cols = [c for c in (rows[0].keys() if rows else []) if c != "id"]
+    with db.transaction():
+        for r in rows:
+            db.run(f"INSERT INTO rate_history ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                   [r[c] for c in cols])
+
+
+def simulate(db_path: str, fresh: bool = False) -> None:
+    import shutil
+
+    logging.getLogger("purchasebot.signing").setLevel(logging.ERROR)  # its pretend key needs no backing up
+
+    if fresh and Path(db_path).parent.is_dir():
+        Harness(db_path)  # refuses a folder that holds real data before anything is deleted
+        shutil.rmtree(Path(db_path).parent)
     h = Harness(db_path)
-    print("Purchase bot simulator. Commands:\n"
+    print("Purchase bot SIMULATOR: pretend messages, a separate pretend database, nothing is sent on WhatsApp.\n"
           "  @name message        send a WhatsApp message as that person (e.g. @chandra cement 50 bags)\n"
           "  @name ^ message      same, but as a reply to the last message they got\n"
           "  @name #2             tap button 2 on the last button message they got\n"
           "  @name !voice text    send a voice note whose transcript is 'text'\n"
           "  @name fwd: text      forward a message from the group (e.g. @himani fwd: Diglipur site requirements ...)\n"
-          "  /who  /tick  /quit")
+          "  \\n                   a new line inside a message (e.g. @krishna Bill 5120\\nCement 50 bag 420)\n"
+          "  /who  /tick  /quit   (records links don't open from here)")
     for p in h.roster.people:
         print(f"    {p.role:9} {p.name}")
     while True:
@@ -418,13 +460,13 @@ def simulate(db_path: str) -> None:
             if rest.startswith("#") and rest[1:].isdigit():
                 h.tap(name, int(rest[1:]))
             elif rest.startswith("!voice "):
-                h.voice(name, rest[7:])
+                h.voice(name, rest[7:].replace("\\n", "\n"))
             elif rest.startswith("^"):
-                h.say(name, rest[1:].strip(), quote_last=True)
+                h.say(name, rest[1:].strip().replace("\\n", "\n"), quote_last=True)
             elif rest.lower().startswith("fwd:"):
                 h.say(name, rest[4:].strip().replace("\\n", "\n"), forwarded=True)
             else:
-                h.say(name, rest)
+                h.say(name, rest.replace("\\n", "\n"))
         except (SystemExit, AssertionError, IndexError) as e:
             print(f"  ! {e}")
 

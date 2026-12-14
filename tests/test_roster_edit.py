@@ -111,3 +111,39 @@ def test_company_with_a_clashing_code_or_unknown_site_changes_nothing(roster_fil
     assert roster_file.read_text() == before
     main(["company", "Kailash Enterprises Company", "--code", "KENT", "--roster", str(roster_file)])
     assert load_roster(roster_file).company_by_code("KENT").name == "Kailash Enterprises Company"
+
+
+# ---------------------------------------------------------------- the simulator never touches real data
+
+
+def test_simulator_keeps_its_own_database_pdfs_and_key(tmp_path, monkeypatch, capsys):
+    from purchasebot.config import get_settings
+    from purchasebot.db import DB
+
+    live = tmp_path / "data"
+    (live / "pdfs").mkdir(parents=True)
+    (live / "pdfs" / "PS-0001_APPROVED.pdf").write_text("REAL")
+    db = DB(live / "purchasebot.db")
+    db.run("INSERT INTO rate_history (source, ref, name, item_key, unit, rate, vendor, rate_date) "
+           "VALUES ('zoho_bill', 'B1', 'Cement', 'cement', 'bag', 395, 'Om Traders', '2026-12-01')")
+    monkeypatch.chdir(tmp_path)
+    for k, v in {"ROSTER_PATH": str(EXAMPLE), "DATABASE_PATH": str(live / "purchasebot.db"),
+                 "PDF_DIR": str(live / "pdfs"), "SIGNING_KEY_PATH": str(live / "signing.key"),
+                 "ANTHROPIC_API_KEY": "", "SIGNING_KEY": ""}.items():
+        monkeypatch.setenv(k, v)
+    get_settings.cache_clear() if hasattr(get_settings, "cache_clear") else None
+
+    with pytest.raises(SystemExit):  # pointed at the real folder: refused
+        main(["simulate", "--db", str(live / "play.db")])
+
+    script = iter(["@abbas Nicobar: cement 50 bag", "@abbas #1", "@abbas N1 Om Traders 400 KEC", "@abbas #1",
+                   "@father yes", "/quit"])
+    monkeypatch.setattr("builtins.input", lambda _="": next(script))
+    main(["simulate"])
+    out = capsys.readouterr().out
+    assert "PS-0001 APPROVED" in out and "last ₹395" in out
+    sandbox = tmp_path / "data" / "sandbox"
+    assert (sandbox / "pdfs" / "PS-0001_APPROVED.pdf").is_file() and (sandbox / "signing.key").is_file()
+    assert (live / "pdfs" / "PS-0001_APPROVED.pdf").read_text() == "REAL"  # the real PDF is untouched
+    assert not (live / "signing.key").exists()
+    assert DB(live / "purchasebot.db").one("SELECT COUNT(*) AS n FROM slips")["n"] == 0
