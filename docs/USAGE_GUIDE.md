@@ -12,6 +12,8 @@ Every step has a number, a person, and a record you can search later.
 
 The bot never posts in the group. Each person gets **one short message per step** with buttons to open the documents (📄 list, 🖨 indents, 📄 delivery slip, 🔗 records).
 
+**A short "Your KEC purchase order has an update" message? Tap _Show details_.** WhatsApp only lets the bot send full messages to people who have written to it in the last 24 hours. The bot keeps what it couldn't send, and the tap delivers it. छोटा मैसेज आए तो **Show details** दबाएँ — रुके हुए मैसेज आ जाएँगे।
+
 ---
 
 ## Site engineers — साइट इंजीनियर (Chandramohan, Sidhu, Tambi Uncle …)
@@ -122,7 +124,7 @@ Each purchase list comes as **a PDF + a summary + buttons**, grouped **by shop**
 3. Enter it in Tally **under the company the bot names** (*"When it's entered in Tally under Kailash Construction…"*), then **reply to the bot's message with the Tally voucher number** (or send `tally BL-12 P-345`). The bot warns if the same voucher was used before.
 4. You receive every **Delivery Slip** — check that what left matches what you recorded.
 
-Commands: `report` — spend by company, site and shop · `status` · `find Om Traders` · `records` (filter by company)
+Commands: `report` — spend by company, site and shop · `status` · `find Om Traders` · `records` (filter by company) · `lists` — latest decided lists · `PS-6` — that list's PDF and indents again
 
 ---
 

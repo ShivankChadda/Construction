@@ -387,14 +387,16 @@ def help_text(p: Person, roster: Roster) -> str:
             + ("• 🏢 Each indent is for one company — enter the bill in that company's Tally, and I flag a bill made "
                "out to the wrong company or GSTIN.\n" if roster.multi_company else "") +
             "• When indents are approved you get 🖨 *Indents* to print.\n"
-            "• *report* — spend and credit by shop   • *status* — the pipeline   • *find Om Traders* — search"
+            "• *report* — spend and credit by shop   • *status* — the pipeline   • *find Om Traders* — search\n"
+            "• *lists* — latest decided lists   • *PS-6* — that list's PDF and indents again"
         )
     if p.role == "buyer":
         return (f"🙏 Namaste {p.name}. Approved purchase indents are printed at the office. Take the indent to the "
                 "shop, buy only what is on it, and bring the shop's bill or challan back to Krishna.")
     return (f"🙏 Namaste {p.name}. You get short updates at each step, with buttons to open the documents.\n"
             "• *status* — where everything stands   • *records* — the records page\n"
-            "• *find cement* — search   • *report* — this month's spend   • *pending* — lists waiting for approval")
+            "• *find cement* — search   • *report* — this month's spend   • *pending* — lists waiting for approval\n"
+            "• *lists* — latest decided lists   • *PS-6* — that list's PDF again")
 
 
 def split_text(text: str, limit: int = 3800) -> list[str]:

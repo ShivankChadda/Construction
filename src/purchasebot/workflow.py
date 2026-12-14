@@ -23,6 +23,7 @@ import threading
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 
@@ -44,9 +45,13 @@ from .rates import record as record_rate
 from .roster import READERS, RECORDS_ROLES, Person, Roster
 from .signing import Signer, canonical, verify_code
 from .speech import Speech, SpeechError
-from .whatsapp import REENGAGEMENT_ERROR, Incoming, WhatsApp, WhatsAppError
+from .whatsapp import REENGAGEMENT_ERROR, DeliveryFailure, Incoming, WhatsApp, WhatsAppError
 
 log = logging.getLogger(__name__)
+
+# WhatsApp allows free-form messages only within 24h of the person's last message to us.
+# Slightly less, so a send doesn't race the cut-off.
+WINDOW = timedelta(hours=23, minutes=30)
 
 HELP_WORDS = {"help", "menu", "start", "hi", "hello", "namaste", "madad", "?"}
 # A photo or message that is a shop's bill rather than a requirement list.
@@ -108,6 +113,7 @@ class Bot:
         self._sync_lock = threading.Lock()
         self._zoho_lock = threading.Lock()
         self._timers: dict[str, threading.Timer] = {}
+        self._holding = ""  # phone whose messages are kept, not sent, while its 24h window is closed
         clock.set_timezone(settings.timezone)
 
     # ================================================================ entry
@@ -116,6 +122,7 @@ class Bot:
         with self.lock:
             if not msg.wamid or not self.db.mark_processed(msg.wamid):
                 return
+            self.db.kv_set(f"last_in:{msg.phone}", clock.now_iso())  # opens WhatsApp's 24h window
             person = self.roster.person(msg.phone)
             if person is None:
                 self._unknown_sender(msg)
@@ -191,19 +198,30 @@ class Bot:
         phone = to.phone if isinstance(to, Person) else to
         wamid = ""
         for part in render.split_text(text):
-            wamid = self.wa.send_text(phone, part, reply_to=reply_to)
-            self.db.record_outbound(wamid, phone, kind, entity)
+            wamid = self._out(phone, kind, entity, {"t": "text", "body": part},
+                              lambda: self.wa.send_text(phone, part, reply_to=reply_to))
         return wamid
 
     def _buttons(self, to: Person, body: str, buttons: list[tuple[str, str]], kind: str = "info", entity: str = "",
                  header_path: str = "") -> str:
-        wamid = self.wa.send_buttons(to.phone, body, buttons, header_path=header_path)
-        self.db.record_outbound(wamid, to.phone, kind, entity)
-        return wamid
+        payload = {"t": "buttons", "body": body, "buttons": buttons}
+        if header_path:
+            payload["header_path"] = header_path
+        return self._out(to.phone, kind, entity, payload,
+                         lambda: self.wa.send_buttons(to.phone, body, buttons, header_path=header_path))
 
     def _doc(self, to: Person, path: str, caption: str, kind: str = "info", entity: str = "") -> str:
-        wamid = self.wa.send_document(to.phone, path, caption=caption)
-        self.db.record_outbound(wamid, to.phone, kind, entity)
+        return self._out(to.phone, kind, entity, {"t": "doc", "path": path, "caption": caption},
+                         lambda: self.wa.send_document(to.phone, path, caption=caption))
+
+    def _out(self, phone: str, kind: str, entity: str, payload: dict, send) -> str:
+        """Send one message and keep what it said, so it can be sent again if WhatsApp drops it."""
+        if phone == self._holding:
+            wamid = f"held.{uuid4().hex}"
+            self.db.record_outbound(wamid, phone, kind, entity, json.dumps(payload, ensure_ascii=False), failed=True)
+            return wamid
+        wamid = send()
+        self.db.record_outbound(wamid, phone, kind, entity, json.dumps(payload, ensure_ascii=False))
         return wamid
 
     def _notice(self, to: Person, text: str, buttons: list[tuple[str, str]] | None = None, kind: str = "notice",
@@ -220,7 +238,7 @@ class Bot:
                     self._buttons(to, "Open:", buttons, kind=kind, entity=entity)
 
         first = re.sub(r"[*_~]", "", text.strip().splitlines()[0] if text.strip() else "")
-        return self._notify(to, summary or first[:200], send)
+        return self._notify(to, summary or first[:200], send, entity)
 
     def _tell(self, people: list[Person], text: str, buttons: list[tuple[str, str]] | None = None,
               skip: tuple[str, ...] = (), kind: str = "notice", entity: str = "") -> None:
@@ -245,9 +263,9 @@ class Bot:
         self.wa_link(p, body or f"🔎 Records: {what}. Your personal link; please don't forward it.",
                      "🔗 Open records", self.records_url(p, q))
 
-    def wa_link(self, p: Person, body: str, button: str, url: str) -> None:
-        wamid = self.wa.send_link(p.phone, body, button, url)
-        self.db.record_outbound(wamid, p.phone, "link")
+    def wa_link(self, p: Person, body: str, button: str, url: str) -> str:
+        return self._out(p.phone, "link", "", {"t": "link", "body": body, "button": button, "url": url},
+                         lambda: self.wa.send_link(p.phone, body, button, url))
 
     # ---- documents on demand ----
 
@@ -318,30 +336,105 @@ class Bot:
         render_requirements_pdf(items, self.roster, path, site_code=site_code)
         self._doc(p, str(path), f"Material requirement list — {where}, {render.n_items(len(items))} pending (A4)")
 
-    def _notify(self, to: Person, summary: str, send) -> bool:
-        """Run `send()`; if the person is outside WhatsApp's 24h window, send the
-        approved template instead. Tapping its button re-sends what's pending."""
+    def _notify(self, to: Person, summary: str, send, entity: str = "") -> str:
+        """Run `send()`; if the person is outside WhatsApp's 24h window, send the approved
+        template instead. Tapping its button re-sends what's pending.
+
+        Returns "sent", "template" or "failed". "sent" only means Meta accepted it: when we
+        don't know the person's window, Meta may still refuse it seconds later, and
+        on_delivery_failure then sends the template."""
+        if self._window_open(to.phone) is False:
+            return self._hold(to, summary, send, entity)
         try:
             send()
-            return True
+            return "sent"
         except WhatsAppError as e:
             if e.code != REENGAGEMENT_ERROR:
                 log.error("WhatsApp send to %s failed: %s", to.name, e)
-                return False
-            try:
-                wamid = self.wa.send_template(to.phone, self.s.wa_template_name, self.s.wa_template_lang,
-                                              [summary], button_payload="SHOW_PENDING")
-                self.db.record_outbound(wamid, to.phone, "template")
-            except WhatsAppError as e2:
-                log.error("Template to %s failed: %s", to.name, e2)
-            return False
+                return "failed"
+            self._mark_window_closed(to.phone)
+            return self._hold(to, summary, send, entity)
+
+    def _hold(self, to: Person, summary: str, send, entity: str) -> str:
+        """Keep the messages for when the person taps the template's button, and send the template."""
+        self._holding = to.phone
+        try:
+            send()
+        finally:
+            self._holding = ""
+        return self._reengage(to, summary, entity)
+
+    def _window_open(self, phone: str) -> bool | None:
+        """Whether this person wrote to us within WhatsApp's 24h window; None when we don't know."""
+        last = self.db.kv_get(f"last_in:{phone}")
+        if last:
+            return clock.now() - clock.parse(last) < WINDOW
+        return False if self.db.kv_get(f"closed:{phone}") else None
+
+    def _mark_window_closed(self, phone: str) -> None:
+        self.db.kv_set(f"last_in:{phone}", "")
+        self.db.kv_set(f"closed:{phone}", clock.now_iso())
+
+    def _reengage(self, to: Person, summary: str, entity: str = "") -> str:
+        try:
+            wamid = self.wa.send_template(to.phone, self.s.wa_template_name, self.s.wa_template_lang,
+                                          [summary], button_payload="SHOW_PENDING")
+        except WhatsAppError as e:
+            log.error("Template to %s failed: %s", to.name, e)
+            return "failed"
+        self.db.record_outbound(wamid, to.phone, "template", entity)
+        self.db.kv_set(f"reengaged:{to.phone}", clock.now_iso())
+        return "template"
+
+    def on_delivery_failure(self, f: DeliveryFailure) -> None:
+        """Meta accepted one of our messages, then reported it undeliverable (status webhook)."""
+        with self.lock:
+            ob = self.db.outbound(f.wamid)
+            person = self.roster.person(f.phone)
+            if ob is None or person is None:
+                return
+            self.db.run("UPDATE outbound SET failed_at = ? WHERE wamid = ?", (clock.now_iso(), f.wamid))
+            entity = ob["entity"] or ""
+            slip = self._slip_of(entity)
+            if f.code == REENGAGEMENT_ERROR and ob["kind"] != "template":
+                self._mark_window_closed(f.phone)
+                # One approval card is three messages (PDF, list, buttons): act on the first failure only.
+                last = self.db.kv_get(f"reengaged:{f.phone}")
+                if last and clock.now() - clock.parse(last) < timedelta(minutes=10):
+                    return
+                summary = (self._approval_summary(slip) if slip and slip.status == PENDING
+                           else "a new message from the Purchase Desk is waiting for you")
+                if self._reengage(person, summary, entity) == "template":
+                    if slip and slip.status == PENDING:
+                        self._tell_preparer(slip, person, f"ℹ️ {person.name} hasn't messaged the Purchase Desk in the last "
+                                            f"24 hours, so WhatsApp only allows a short notification. {person.name} sees "
+                                            f"{slip.slip_no} after tapping *Show details* on it. Call if it's urgent.", "template")
+                    return
+                f = DeliveryFailure(f.wamid, f.phone, f.code, "the notification could not be sent either")
+            if slip and slip.status == PENDING:
+                self._tell_preparer(slip, person, f"⚠️ WhatsApp could not deliver {slip.slip_no} to {person.name} "
+                                    f"({f.reason}). Please call.", "failed")
+
+    def _slip_of(self, entity: str) -> Slip | None:
+        if not entity.startswith("slip:"):
+            return None
+        return store.load_slip(self.db, int(entity.split(":")[1]))
+
+    def _tell_preparer(self, slip: Slip, about: Person, text: str, tag: str) -> None:
+        key = f"delivery_note:{tag}:{slip.id}:{slip.version}:{about.phone}"
+        if self.db.kv_get(key):
+            return
+        self.db.kv_set(key, clock.now_iso())
+        prep = self.roster.person(slip.prepared_by_phone)
+        if prep is not None and prep.phone != about.phone:
+            self._notify(prep, f"{slip.slip_no}: delivery to {about.name}", lambda: self._text(prep, text))
 
     # ================================================================ buttons & quotes
 
     def _button(self, p: Person, msg: Incoming) -> None:
         action, *args = msg.button_id.split(":")
         if action == "SHOW_PENDING":
-            return self._show_pending(p)
+            return self._show_missed(p)
         if action == "DOC" and len(args) >= 2:
             return self._doc_button(p, args[0], ":".join(args[1:]))
         role_actions = {
@@ -678,6 +771,13 @@ class Bot:
             return True
         if re.fullmatch(r"(report|summary|hisab|hisaab|spend)", t):
             self._text(p, self._report())
+            return True
+        if re.fullmatch(r"(lists|approved|recent|decided)", t):
+            self._recent_decided(p)
+            return True
+        m = re.fullmatch(r"ps[-\s]*0*(\d{1,5})", t)
+        if m and p.role != "approver":
+            self._send_slip_copy(p, int(m.group(1)))
             return True
         m = re.fullmatch(r"tally\s+(bl-?\s*\d+)\s+(\S+)", t)
         if m and p in self.roster.bill_recorders():
@@ -1340,12 +1440,19 @@ class Bot:
         self.db.audit(p.phone, "slip_submit", slip.slip_no, version=slip.version, est=slip.total, notes=len(slip.notes))
         enqueue(self.db, "slip", slip.id)
         approvers = self.roster.by_role("approver")
-        for a in approvers:
-            self._send_approval_card(a, slip, str(path))
+        delivery = {a.name: self._send_approval_card(a, slip, str(path)) for a in approvers}
         self._tell_sites_about_notes(p, slip)
         shops = render.n_word(len(slip.shops()), "indent")
-        self._text(p, f"📤 *{slip.slip_no}* ({render.n_items(len(slip.lines))}, {shops}, est. {inr(slip.total)}) sent to "
-                      f"{', '.join(a.name for a in approvers)} for approval.")
+        msg = (f"📤 *{slip.slip_no}* ({render.n_items(len(slip.lines))}, {shops}, est. {inr(slip.total)}) sent to "
+               f"{', '.join(a.name for a in approvers)} for approval." if approvers else
+               f"⚠️ *{slip.slip_no}* is waiting for approval, but no approver is set up in the roster.")
+        for name, how in delivery.items():
+            if how == "template":
+                msg += (f"\nℹ️ {name} hasn't messaged the Purchase Desk in the last 24 hours, so WhatsApp only allows a "
+                        f"short notification. {name} sees the list after tapping *Show details* on it. Call if it's urgent.")
+            elif how == "failed":
+                msg += f"\n⚠️ WhatsApp could not reach {name}. Please call."
+        self._text(p, msg)
         flags = sum(len(l.flags) for l in slip.lines)
         self._tell(self.roster.overseers(),
                    f"⏳ *{slip.slip_no}* — {shops} ({render.n_items(len(slip.lines))}, est. {inr(slip.total)}) sent by "
@@ -1374,7 +1481,11 @@ class Bot:
             for e in self.roster.engineers_for(site):
                 self._notify(e, f"Update on your requirements from {p.name}", lambda e=e, t=text: self._text(e, t))
 
-    def _send_approval_card(self, a: Person, slip: Slip, pdf_path: str, prefix: str = "") -> None:
+    def _approval_summary(self, slip: Slip) -> str:
+        return (f"Purchase list {slip.slip_no} ({render.n_word(len(slip.shops()), 'indent')}, "
+                f"{render.n_items(len(slip.lines))}, est. {inr(slip.total)}) is waiting for your approval")
+
+    def _send_approval_card(self, a: Person, slip: Slip, pdf_path: str, prefix: str = "") -> str:
         entity = f"slip:{slip.id}:{slip.version}"
 
         def send():
@@ -1387,8 +1498,7 @@ class Bot:
                            (f"AP_ASK:{slip.id}:{slip.version}", "❓ Ask logistics")],
                           kind="approval", entity=entity, header_path=pdf_path if Path(pdf_path).is_file() else "")
 
-        self._notify(a, f"Purchase indents {slip.slip_no} ({render.n_word(len(slip.shops()), 'shop')}, "
-                        f"{render.n_items(len(slip.lines))}, est. {inr(slip.total)}) are waiting for your approval", send)
+        return self._notify(a, self._approval_summary(slip), send, entity)
 
     def _withdraw_slip(self, p: Person, number: int) -> None:
         slip = store.slip_by_number(self.db, number)
@@ -1963,6 +2073,32 @@ class Bot:
             sent += f"\n{slip.slip_no} is still waiting for your decision."
         self._text(p, sent)
 
+    def _show_missed(self, p: Person) -> None:
+        """The template's Show details button: send what WhatsApp didn't deliver in the last week."""
+        since = (clock.now() - timedelta(days=7)).isoformat(timespec="seconds")
+        rows = self.db.q("SELECT * FROM outbound WHERE to_phone = ? AND failed_at IS NOT NULL AND replayed_at IS NULL "
+                         "AND payload != '' AND created_at >= ? ORDER BY rowid", (p.phone, since))
+        self.db.run("UPDATE outbound SET replayed_at = ? WHERE to_phone = ? AND failed_at IS NOT NULL "
+                    "AND replayed_at IS NULL", (clock.now_iso(), p.phone))
+        # Approval cards are sent fresh below, so a list decided or changed since isn't shown stale.
+        rows = [r for r in rows if r["kind"] != "approval"]
+        if rows:
+            self._text(p, "📬 Messages that didn't reach you earlier:")
+        for r in rows:
+            m = json.loads(r["payload"])
+            if m["t"] == "text":
+                self._text(p, m["body"], r["kind"], r["entity"])
+            elif m["t"] == "buttons":
+                header = m.get("header_path", "")
+                self._buttons(p, m["body"], [tuple(b) for b in m["buttons"]], r["kind"], r["entity"],
+                              header_path=header if header and Path(header).is_file() else "")
+            elif m["t"] == "link":
+                self.wa_link(p, m["body"], m["button"], m["url"])
+            elif m["t"] == "doc" and m["path"] and Path(m["path"]).is_file():
+                self._doc(p, m["path"], m["caption"], r["kind"], r["entity"])
+        if p.role == "approver" or not rows:
+            self._show_pending(p)
+
     def _show_pending(self, p: Person) -> None:
         if p.role in ("approver", "observer", "accounts", "buyer"):
             pending = store.pending_slips(self.db)
@@ -1995,6 +2131,33 @@ class Bot:
         if re.fullmatch(r"(pending|slips)", t):
             return self._show_pending(p)
         self._text(p, render.help_text(p, self.roster))
+
+    def _recent_decided(self, p: Person) -> None:
+        rows = self.db.q("SELECT slip_no, status, decided_at FROM slips WHERE status IN (?, ?, ?) "
+                         "ORDER BY decided_at DESC LIMIT 10", (APPROVED, PARTIAL, REJECTED))
+        if not rows:
+            return self._text(p, "No purchase list has been decided yet.")
+        lines = [f"• {r['slip_no']} — {r['status'].lower()} {clock.fmt(r['decided_at'], with_time=False)}" for r in rows]
+        self._text(p, "🧾 Latest purchase lists:\n" + "\n".join(lines) + "\n\nSend a number, e.g. *PS-6*, to get its PDF"
+                      + (" and indents." if p.role in ("accounts", "office", "logistics") else "."))
+
+    def _send_slip_copy(self, p: Person, number: int) -> None:
+        slip = store.slip_by_number(self.db, number)
+        if slip is None or slip.status in (DRAFT, CANCELLED):
+            return self._text(p, f"There's no sent purchase list PS-{number:04d}.")
+        head = f"🧾 *{slip.slip_no}* — {slip.status.lower()}"
+        if slip.decided_by_name:
+            head += f" by {slip.decided_by_name} on {clock.fmt(slip.decided_at, with_time=False)}"
+        if slip.verify_code:
+            head += f"\nVerification code: *{slip.verify_code}*"
+        self._text(p, head)
+        if slip.pdf_path and Path(slip.pdf_path).is_file():
+            self._doc(p, slip.pdf_path, f"{slip.slip_no} — {slip.status.lower()}")
+        challans = store.challans_for_slip(self.db, slip.id)
+        if challans and p.role in ("accounts", "office", "logistics"):  # the people who print or check indents
+            path = self._indents_pdf(slip, challans)
+            self._doc(p, str(path), f"{slip.slip_no} · {render.n_word(len(challans), 'purchase indent')}, "
+                                    "one shop per page")
 
     # ================================================================ dispatch & delivery slips
 

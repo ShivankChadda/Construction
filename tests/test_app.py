@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from purchasebot import store
 from purchasebot.app import create_app
-from purchasebot.whatsapp import parse_webhook, verify_signature
+from purchasebot.whatsapp import FakeWhatsApp, parse_failures, parse_webhook, verify_signature
 
 from conftest import PHONES
 
@@ -124,3 +124,34 @@ def test_privacy_page_for_meta_live_mode(chat):
     c = _client(chat, privacy_contact="office@example.com")
     r = c.get("/privacy")
     assert r.status_code == 200 and "Test Constructions Purchase Desk: privacy policy" in r.text and "office@example.com" in r.text
+
+
+def _failed_status(wamid, phone):
+    return {"entry": [{"changes": [{"value": {"statuses": [{
+        "id": wamid, "status": "failed", "timestamp": "1", "recipient_id": phone,
+        "errors": [{"code": 131047, "title": "Re-engagement message", "message": "Re-engagement message",
+                    "error_data": {"details": "Message failed to send because more than 24 hours have passed "
+                                              "since the customer last replied to this number."}}]}]}}]}]}
+
+
+def test_parse_failures_reads_meta_status_webhook():
+    payload = _failed_status("wamid.out.3", "919000000005")
+    payload["entry"][0]["changes"][0]["value"]["statuses"].append({"id": "x", "status": "delivered", "recipient_id": "91"})
+    [f] = parse_failures(payload)
+    assert (f.wamid, f.phone, f.code) == ("wamid.out.3", "919000000005", 131047) and "24 hours" in f.reason
+    assert parse_webhook(payload) == []
+
+
+def test_failed_status_webhook_sends_the_template(make_chat):
+    wa = FakeWhatsApp(closed_windows={PHONES["boss"]})
+    chat = make_chat(wa=wa)
+    chat.requisition("chandra", "cement 50 bags")
+    chat.slip("N1 Om Traders 420")
+    first = wa.failures[0]
+    wa.failures.clear()
+    c = _client(chat)
+    body = json.dumps(_failed_status(first.wamid, PHONES["boss"])).encode()
+    r = c.post("/webhook", content=body, headers={"X-Hub-Signature-256": _sign(body), "Content-Type": "application/json"})
+    assert r.status_code == 200
+    tmpl = chat.last("boss")
+    assert tmpl.kind == "template" and "PS-0001" in tmpl.body
