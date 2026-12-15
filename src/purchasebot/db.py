@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS req_items (
   qty REAL NOT NULL,
   unit TEXT NOT NULL,
   spec TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'OPEN',  -- OPEN, IN_SLIP, ORDERED, REJECTED, CANCELLED, SENT, DROPPED
+  status TEXT NOT NULL DEFAULT 'OPEN',  -- OPEN, IN_SLIP, ORDERED, REJECTED, CANCELLED, SENT, DROPPED, CLOSED
   note TEXT NOT NULL DEFAULT ''         -- logistics remark: "not available at Om (18 Oct)", "already sent by MV X"
 );
 CREATE INDEX IF NOT EXISTS ix_req_items_ref ON req_items(ref);
@@ -99,6 +99,8 @@ CREATE TABLE IF NOT EXISTS slip_lines (
   status TEXT NOT NULL DEFAULT 'PENDING',  -- PENDING, APPROVED, REJECTED
   dispatched_at TEXT,
   dispatch_note TEXT,
+  closed_at TEXT,                          -- closed at go-live, not tracked further
+  closed_note TEXT NOT NULL DEFAULT '',
   received_qty REAL,
   received_at TEXT,
   received_by TEXT,
@@ -116,7 +118,7 @@ CREATE TABLE IF NOT EXISTS challans (
   slip_id INTEGER NOT NULL REFERENCES slips(id),
   vendor TEXT NOT NULL,
   company TEXT NOT NULL DEFAULT '',        -- the buying company: the shop bills this company
-  status TEXT NOT NULL DEFAULT 'OPEN',     -- OPEN, PART_BILLED, BILLED, CANCELLED
+  status TEXT NOT NULL DEFAULT 'OPEN',     -- OPEN, PART_BILLED, BILLED, CANCELLED, CLOSED (at go-live)
   signature TEXT,
   verify_code TEXT,
   pdf_path TEXT,
@@ -196,7 +198,7 @@ CREATE TABLE IF NOT EXISTS dispatches (
   media_link TEXT NOT NULL DEFAULT '',
   created_by TEXT NOT NULL,
   created_at TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'OPEN',  -- DRAFT, OPEN (slip issued, in transit), RECEIVED, CANCELLED
+  status TEXT NOT NULL DEFAULT 'OPEN',  -- DRAFT, OPEN (slip issued, in transit), RECEIVED, CANCELLED, CLOSED (go-live)
   received_at TEXT,
   received_by TEXT,
   reminded_at TEXT,
@@ -318,7 +320,8 @@ class DB:
     _ADDED_COLUMNS = {
         "req_items": [("note", "TEXT NOT NULL DEFAULT ''")],
         "slip_lines": [("action", "TEXT NOT NULL DEFAULT 'BUY'"), ("remark", "TEXT NOT NULL DEFAULT ''"),
-                       ("last_rate_name", "TEXT"), ("challan_id", "INTEGER"), ("company", "TEXT NOT NULL DEFAULT ''")],
+                       ("last_rate_name", "TEXT"), ("challan_id", "INTEGER"), ("company", "TEXT NOT NULL DEFAULT ''"),
+                       ("closed_at", "TEXT"), ("closed_note", "TEXT NOT NULL DEFAULT ''")],
         "challans": [("company", "TEXT NOT NULL DEFAULT ''")],
         "bills": [("tally_ref", "TEXT NOT NULL DEFAULT ''"), ("tally_at", "TEXT"), ("buyer", "TEXT NOT NULL DEFAULT ''"),
                   ("buyer_gstin", "TEXT NOT NULL DEFAULT ''")],

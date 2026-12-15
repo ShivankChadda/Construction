@@ -211,6 +211,9 @@ def _challan_page(ch, company: str, valid: bool, billed: dict[int, float], site_
         verdict = "<div class='bad'>✘ Signature check FAILED — do not supply against this indent</div>"
     elif ch.status == "CANCELLED":
         verdict = "<div class='bad'>✘ This indent was cancelled — do not supply</div>"
+    elif ch.status == "CLOSED":
+        verdict = ("<div class='bad'>✘ This indent is from before the new system and was closed — "
+                   "do not supply against it. Ask for a new indent.</div>")
     elif ch.status == "BILLED":
         verdict = (f"<div class='warn'>Genuine, but <b>already billed</b> on {clock.fmt(ch.billed_at)} — "
                    "do not supply again against it</div>")
@@ -260,6 +263,9 @@ def _delivery_page(d, roster, valid: bool) -> str:
         who = roster.person(d.received_by or "")
         verdict = (f"<div class='ok'>✔ Genuine — received at site on {clock.fmt(d.received_at)}"
                    f"{' by ' + escape(who.name) if who else ''}</div>")
+    elif d.status == "CLOSED":
+        verdict = ("<div class='warn'>Genuine, but closed when the new system started — "
+                   "the site did not confirm it here</div>")
     else:
         verdict = "<div class='ok'>✔ Genuine — in transit, not yet confirmed by the site</div>"
     rows = "".join(

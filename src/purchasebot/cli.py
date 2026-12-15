@@ -52,6 +52,10 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("google-auth", help="one-time Google sign-in; prints GOOGLE_OAUTH_REFRESH_TOKEN")
     sub.add_parser("google-setup", help="create the Drive folder and Purchase Register sheet")
     sub.add_parser("tick", help="run reminders / digest / backup / sync once")
+    bl = sub.add_parser("close-backlog", help="go-live: close everything still open from before a day (default today), "
+                                              "keeping its history; shows what it would do unless given --yes")
+    bl.add_argument("--before", help="YYYY-MM-DD; anything from this day on is kept (default: today)")
+    bl.add_argument("--yes", action="store_true", help="really close them (a backup is saved first)")
     sim = sub.add_parser("simulate", help="chat with the bot in the terminal (no WhatsApp needed)")
     sim.add_argument("--db", default="data/sandbox/simulator.db",
                      help="the pretend database; its folder also gets the pretend PDFs (never the real ones)")
@@ -95,6 +99,8 @@ def main(argv: list[str] | None = None) -> None:
         from .bootstrap import build_bot
 
         build_bot(get_settings()).tick()
+    elif args.cmd == "close-backlog":
+        _close_backlog(get_settings(), args.before, args.yes)
     elif args.cmd == "simulate":
         simulate(args.db, fresh=args.fresh)
     elif args.cmd == "demo":
@@ -198,6 +204,44 @@ def _company(path: str, args) -> None:
         print("  Add its GSTIN with --gstin so the bot can check that each bill is made out to it.")
     print(f"  Companies: {', '.join(f'{x.code} = {x.name}' for x in roster.companies)}")
     print("  Restart the bot for it to take effect.")
+
+
+def _close_backlog(settings: Settings, before: str | None, yes: bool) -> None:
+    from .backlog import close, cutoff_for, plan
+    from .db import DB
+
+    clock.set_timezone(settings.timezone)
+    path = Path(settings.database_path)
+    if not path.exists():
+        print(f"✘ No database at {path}. Run this inside ~/purchasebot, through docker compose.")
+        sys.exit(1)
+    try:
+        cutoff = cutoff_for(before)
+    except ValueError:
+        print(f"✘ --before must be a date like 2026-12-15, not {before!r}. Nothing was changed.")
+        sys.exit(1)
+    db = DB(str(path))
+    day = clock.fmt(cutoff, with_time=False)
+    groups = [g for g in plan(db, cutoff) if g.count]
+    if not groups:
+        print(f"✔ Nothing is open from before {day}. Nothing to close.")
+        return
+    print(f"Still open from before {day} (anything from {day} on is kept):")
+    for g in groups:
+        print("  • " + g.line())
+    if not yes:
+        print("\nNothing was changed. To close all of these, run the same command again with --yes at the end.")
+        return
+    backup = Path(settings.backup_dir) / f"before-go-live-{clock.now().strftime('%Y%m%d-%H%M%S')}.db"
+    db.backup_to(backup)
+    print(f"\n✔ Backup saved first: {backup}")
+    close(db, cutoff, actor="close-backlog")
+    left = [g for g in plan(db, cutoff) if g.count]
+    if left:
+        print("✘ Some items are still open: " + "; ".join(g.line() for g in left))
+        sys.exit(1)
+    print("✔ Closed. Each one keeps its history, marked \"Closed at go-live\". Old indents now say "
+          "\"closed, do not supply\" when a shop scans them. New numbers carry on from the old ones.")
 
 
 def _zoho_sync(settings: Settings, days: int | None, client=None) -> None:

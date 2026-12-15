@@ -60,9 +60,10 @@ def pipeline(db: DB, roster: Roster, now: datetime | None = None) -> list[Stage]
             "SELECT COUNT(*) AS n FROM bills WHERE status = 'RECORDED' AND tally_ref = ''"), accounts),
         Stage("dispatch", "Bought, not dispatched yet", one(
             "SELECT COUNT(*) AS n FROM slip_lines sl WHERE sl.status = 'APPROVED' AND sl.action = 'BUY' "
-            "AND sl.received_qty IS NULL AND EXISTS (SELECT 1 FROM bill_lines bl JOIN bills b ON b.id = bl.bill_id "
-            "WHERE bl.slip_line_id = sl.id AND b.status = 'RECORDED') AND NOT EXISTS (SELECT 1 FROM dispatch_items di "
-            "JOIN dispatches d ON d.id = di.dispatch_id WHERE di.slip_line_id = sl.id AND d.status IN ('OPEN','RECEIVED'))"),
+            "AND sl.received_qty IS NULL AND sl.closed_at IS NULL AND EXISTS (SELECT 1 FROM bill_lines bl "
+            "JOIN bills b ON b.id = bl.bill_id WHERE bl.slip_line_id = sl.id AND b.status = 'RECORDED') "
+            "AND NOT EXISTS (SELECT 1 FROM dispatch_items di JOIN dispatches d ON d.id = di.dispatch_id "
+            "WHERE di.slip_line_id = sl.id AND d.status IN ('OPEN','RECEIVED','CLOSED'))"),
             logistics),
         Stage("transit", "Delivery slips in transit", one(
             "SELECT COUNT(*) AS n FROM dispatches WHERE status = 'OPEN'"), "site engineers"),
@@ -157,12 +158,12 @@ SELECT 'line' AS kind, sl.id AS line_id, ri.id AS req_item_id, NULL AS ditem_id,
   (SELECT group_concat(b.vendor_bill_no || ' ' || b.tally_ref, ' ') FROM bill_lines bl JOIN bills b ON b.id = bl.bill_id
      WHERE bl.slip_line_id = sl.id AND b.status = 'RECORDED') AS bill_nos,
   (SELECT group_concat(d.dispatch_no, ' ') FROM dispatch_items di JOIN dispatches d ON d.id = di.dispatch_id
-     WHERE di.slip_line_id = sl.id AND d.status IN ('OPEN','RECEIVED')) AS dispatches,
+     WHERE di.slip_line_id = sl.id AND d.status IN ('OPEN','RECEIVED','CLOSED')) AS dispatches,
   (SELECT group_concat(d.vehicle_no || ' ' || d.carrier, ' ') FROM dispatch_items di JOIN dispatches d ON d.id = di.dispatch_id
-     WHERE di.slip_line_id = sl.id AND d.status IN ('OPEN','RECEIVED')) AS vehicles,
+     WHERE di.slip_line_id = sl.id AND d.status IN ('OPEN','RECEIVED','CLOSED')) AS vehicles,
   (SELECT MAX(d.status) FROM dispatch_items di JOIN dispatches d ON d.id = di.dispatch_id
-     WHERE di.slip_line_id = sl.id AND d.status IN ('OPEN','RECEIVED')) AS dispatch_status,
-  COALESCE(NULLIF(c.company, ''), sl.company) AS company
+     WHERE di.slip_line_id = sl.id AND d.status IN ('OPEN','RECEIVED','CLOSED')) AS dispatch_status,
+  COALESCE(NULLIF(c.company, ''), sl.company) AS company, sl.closed_at
 FROM slip_lines sl JOIN slips s ON s.id = sl.slip_id
 LEFT JOIN req_items ri ON ri.id = sl.req_item_id
 LEFT JOIN requisitions r ON r.id = ri.requisition_id
@@ -170,16 +171,16 @@ LEFT JOIN challans c ON c.id = sl.challan_id
 WHERE s.status NOT IN ('DRAFT','CANCELLED')
 UNION ALL
 SELECT 'req', NULL, ri.id, NULL, r.submitted_at, r.site_code, ri.name, ri.qty, ri.unit, ri.ref, r.req_no,
-  r.engineer_name, NULL, NULL, ri.status, NULL, ri.note, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+  r.engineer_name, NULL, NULL, ri.status, NULL, ri.note, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 FROM req_items ri JOIN requisitions r ON r.id = ri.requisition_id
 WHERE r.status IN ('SUBMITTED','CLOSED') AND NOT EXISTS (SELECT 1 FROM slip_lines sl JOIN slips s ON s.id = sl.slip_id
   WHERE sl.req_item_id = ri.id AND s.status NOT IN ('DRAFT','CANCELLED'))
 UNION ALL
 SELECT 'dsp', NULL, NULL, di.id, COALESCE(d.issued_at, d.created_at), d.site_code, di.name, di.qty, di.unit, NULL, NULL,
   NULL, NULL, NULL, NULL, NULL, di.remark, NULL, NULL, di.received_qty, NULL, NULL, d.dispatch_no,
-  d.vehicle_no || ' ' || d.carrier, d.status, NULL
+  d.vehicle_no || ' ' || d.carrier, d.status, NULL, NULL
 FROM dispatch_items di JOIN dispatches d ON d.id = di.dispatch_id
-WHERE di.slip_line_id IS NULL AND d.status IN ('OPEN','RECEIVED')
+WHERE di.slip_line_id IS NULL AND d.status IN ('OPEN','RECEIVED','CLOSED')
 """
 
 _DOC_NO = re.compile(r"\b(PS|BL|DS|DSP)-?0*(\d+)(-\d+)?\b", re.IGNORECASE)
@@ -224,9 +225,11 @@ class Row:
 def _status(r) -> str:
     if r["kind"] == "req":
         return {"OPEN": "Waiting for decision", "IN_SLIP": "On a draft list", "SENT": "Already sent (no purchase)",
-                "DROPPED": "Not needed", "CANCELLED": "Cancelled"}.get(r["line_status"], r["line_status"] or "")
+                "DROPPED": "Not needed", "CANCELLED": "Cancelled",
+                "CLOSED": "Closed at go-live"}.get(r["line_status"], r["line_status"] or "")
     if r["kind"] == "dsp":
-        return "Received" if r["dispatch_status"] == "RECEIVED" else "In transit (not on an indent)"
+        return {"RECEIVED": "Received", "CLOSED": "Closed at go-live"}.get(
+            r["dispatch_status"], "In transit (not on an indent)")
     if r["action"] and r["action"] != "BUY":
         return {"PENDING": "Not available yet", "SENT": "Already sent", "DROP": "Not needed"}[r["action"]]
     if r["slip_status"] == "PENDING":
@@ -237,6 +240,8 @@ def _status(r) -> str:
         return "Received" if r["received_qty"] + 1e-9 >= r["qty"] else "Received short"
     if r["dispatch_status"] == "OPEN":
         return "In transit"
+    if r["closed_at"]:
+        return "Closed at go-live"
     if r["bills"]:
         return "Bought, not dispatched"
     return "Approved, not billed"
@@ -325,7 +330,7 @@ def trace(db: DB, roster: Roster, key: str) -> tuple[str, list[Step]] | None:
             return None
         title = f"{sl['name']} — {qty(sl['qty'])} {sl['unit']} for {roster.site_name(sl['site_code'])}"
         steps = _req_steps(db, roster, sl["req_item_id"]) + _slip_steps(db, roster, sl) + _bill_steps(db, roster, ident) + \
-            _dispatch_steps(db, roster, "di.slip_line_id = ?", ident)
+            _dispatch_steps(db, roster, "di.slip_line_id = ?", ident) + _closed_steps(db, sl)
         return title, steps
     if kind == "req":
         ri = db.one("SELECT ri.*, r.site_code FROM req_items ri JOIN requisitions r ON r.id = ri.requisition_id "
@@ -337,7 +342,7 @@ def trace(db: DB, roster: Roster, key: str) -> tuple[str, list[Step]] | None:
         for sl in db.q("SELECT sl.* FROM slip_lines sl JOIN slips s ON s.id = sl.slip_id WHERE sl.req_item_id = ? "
                        "AND s.status NOT IN ('DRAFT','CANCELLED') ORDER BY sl.id", (ident,)):
             steps += _slip_steps(db, roster, sl) + _bill_steps(db, roster, sl["id"]) + \
-                _dispatch_steps(db, roster, "di.slip_line_id = ?", sl["id"])
+                _dispatch_steps(db, roster, "di.slip_line_id = ?", sl["id"]) + _closed_steps(db, sl)
         return title, steps
     if kind == "ditem":
         di = db.one("SELECT di.*, d.site_code FROM dispatch_items di JOIN dispatches d ON d.id = di.dispatch_id "
@@ -376,7 +381,7 @@ def _req_steps(db: DB, roster: Roster, req_item_id: int | None) -> list[Step]:
     if r["raw_text"]:
         lines.append(f"<span class=quote>“{escape(r['raw_text'][:400])}”</span>")
     if r["note"]:
-        lines.append(f"Logistics note: {escape(r['note'])}")
+        lines.append(f"{'Closed' if r['status'] == 'CLOSED' else 'Logistics note'}: {escape(r['note'])}")
     docs = [("Original message photo", f"req/{r['rid']}/0")] if r["media_link"] and not r["media_link"].startswith("http") else []
     return [Step("1. Requisition", r["submitted_at"] or "", r["engineer_name"], lines, docs, ok=True)]
 
@@ -422,8 +427,11 @@ def _bill_steps(db: DB, roster: Roster, slip_line_id: int) -> list[Step]:
     rows = db.q("SELECT b.*, bl.qty AS lqty, bl.unit AS lunit, bl.rate AS lrate, bl.amount AS lamount, bl.flags AS lflags "
                 "FROM bill_lines bl JOIN bills b ON b.id = bl.bill_id WHERE bl.slip_line_id = ? AND b.status = 'RECORDED' "
                 "ORDER BY b.id", (slip_line_id,))
-    sl = db.one("SELECT status, action FROM slip_lines WHERE id = ?", (slip_line_id,))
+    sl = db.one("SELECT status, action, closed_at FROM slip_lines WHERE id = ?", (slip_line_id,))
     if not rows:
+        if sl and sl["closed_at"]:
+            return [Step("4. Shop bill", "", "", ["No shop bill recorded here: bought before the bot was in use."],
+                         ok=None)]
         if sl and sl["status"] == "APPROVED" and sl["action"] == "BUY":
             return [Step("4. Shop bill", "", "", ["No shop bill recorded against this item yet."], ok=False)]
         return []
@@ -451,7 +459,7 @@ def _dispatch_steps(db: DB, roster: Roster, where: str, ident: int) -> list[Step
                   "d.issued_at, d.created_at AS dcreated, d.status AS dstatus, d.received_at, d.received_by, d.pdf_path, "
                   "d.signed_media, d.verify_code, d.media_link, d.id AS did, d.receipt_note "
                   f"FROM dispatch_items di JOIN dispatches d ON d.id = di.dispatch_id WHERE {where} "
-                  "AND d.status IN ('OPEN','RECEIVED') ORDER BY d.id", (ident,)):
+                  "AND d.status IN ('OPEN','RECEIVED','CLOSED') ORDER BY d.id", (ident,)):
         flags = json.loads(r["flags"] or "[]")
         lines = [f"Delivery slip <b>{escape(r['dispatch_no'] or '')}</b> → {escape(roster.site_name(r['site_code']))}",
                  f"Sent {qty(r['qty'])} {escape(r['unit'])}"
@@ -478,9 +486,23 @@ def _dispatch_steps(db: DB, roster: Roster, where: str, ident: int) -> list[Step
             lines.append("Signed slip on record" if signed else "<b>No photo of the signed slip</b>")
             out.append(Step("6. Received at site", r["received_at"] or "", _name(roster, r["received_by"]), lines,
                             sdocs, ok=not short and bool(signed)))
+        elif r["dstatus"] == "CLOSED":
+            note = escape(r["receipt_note"] or "Closed at go-live.")
+            out.append(Step("6. Received at site", "", "", [note, "The site did not confirm this delivery here."],
+                            sdocs, ok=None))
         else:
             out.append(Step("6. Received at site", "", "", ["Not confirmed by the site yet."], sdocs, ok=None))
     return out
+
+
+def _closed_steps(db: DB, sl) -> list[Step]:
+    """A line closed at go-live, when no delivery slip already says so."""
+    if not sl["closed_at"] or sl["received_qty"] is not None:
+        return []
+    if db.one("SELECT 1 AS x FROM dispatch_items di JOIN dispatches d ON d.id = di.dispatch_id "
+              "WHERE di.slip_line_id = ? AND d.status = 'CLOSED'", (sl["id"],)):
+        return []
+    return [Step("Closed at go-live", sl["closed_at"], "", [escape(sl["closed_note"] or "")], ok=None)]
 
 
 # ------------------------------------------------------------------ files

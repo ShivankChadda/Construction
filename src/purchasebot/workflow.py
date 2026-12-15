@@ -2534,6 +2534,9 @@ class Bot:
         d = store.load_dispatch(self.db, dispatch_id)
         if d is None or d.site_code != p.site:
             return self._text(p, "That delivery is for another site.")
+        if d.status == "CLOSED":
+            return self._text(p, f"{d.dispatch_no} is from before the new system started and was closed, "
+                                 "so nothing more is needed for it. Thank you.")
         if d.status != IN_TRANSIT:
             who = self.roster.person(d.received_by or "")
             return self._text(p, f"{d.dispatch_no} is already recorded" + (f" by {who.name}" if who else "") + ". Thank you.")
@@ -2672,7 +2675,8 @@ class Bot:
             co = self.roster.company_of(r["company"]).label
             by_company[co] = by_company.get(co, 0) + r["amount"]
         pending = store.pending_slips(self.db)
-        undelivered = self.db.one("SELECT COUNT(*) AS n FROM slip_lines WHERE status = 'APPROVED' AND received_qty IS NULL")["n"]
+        undelivered = self.db.one("SELECT COUNT(*) AS n FROM slip_lines WHERE status = 'APPROVED' AND action = 'BUY' "
+                                  "AND received_qty IS NULL AND closed_at IS NULL")["n"]
         shorts = self.db.one(
             "SELECT COUNT(*) AS n FROM slip_lines WHERE received_qty IS NOT NULL AND received_qty < qty AND received_at >= ?", (start,))["n"]
         lines = [f"📊 *{now.strftime('%B %Y')} so far*", f"Approved: *{lakh(total)}* across {n_slips} list(s)"

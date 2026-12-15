@@ -215,8 +215,9 @@ def undispatched_lines(db: DB, site_code: str, slip_id: int | None = None) -> li
     """Approved slip lines for a site that haven't been sent yet."""
     sql = ("SELECT sl.id, sl.name, sl.item_key, sl.qty, sl.unit, sl.vendor, s.slip_no FROM slip_lines sl "
            "JOIN slips s ON s.id = sl.slip_id WHERE sl.site_code = ? AND sl.status = 'APPROVED' AND sl.action = 'BUY' "
-           "AND sl.received_qty IS NULL AND NOT EXISTS (SELECT 1 FROM dispatch_items di JOIN dispatches d "
-           "ON d.id = di.dispatch_id WHERE di.slip_line_id = sl.id AND d.status IN ('OPEN','RECEIVED'))")
+           "AND sl.received_qty IS NULL AND sl.closed_at IS NULL AND NOT EXISTS (SELECT 1 FROM dispatch_items di "
+           "JOIN dispatches d ON d.id = di.dispatch_id WHERE di.slip_line_id = sl.id "
+           "AND d.status IN ('OPEN','RECEIVED','CLOSED'))")
     params: list = [site_code]
     if slip_id is not None:
         sql += " AND s.id = ?"

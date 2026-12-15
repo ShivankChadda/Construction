@@ -156,6 +156,15 @@ Sit with Abbas and your father, or use three phones whose numbers are in the ros
 1. Message the group: requirements are posted here as before, and the office forwards them. Every delivery now comes with a printed Delivery Slip: tick it, sign it, and send a photo to the Purchase Desk.
 2. Everyone not yet done sends **hi** to the Purchase Desk once.
 3. For the first week, check the evening summary with your father.
+4. If the bot was tried out before this day, close what that left open, so the counts, reminders and morning list start at zero. First see what it would close; this changes nothing:
+   ```bash
+   docker compose run --rm bot purchasebot close-backlog
+   ```
+   Then close it. A copy of the database is saved in `data/backups/` first:
+   ```bash
+   docker compose run --rm bot purchasebot close-backlog --yes
+   ```
+   It closes only what was logged before today; add `--before 2026-12-16` to choose another day. Nothing is deleted: each item stays on the records page marked *Closed at go-live*. Old indents now say "closed, do not supply" when a shop scans them, and new document numbers carry on from the old ones.
 
 ## Later
 
