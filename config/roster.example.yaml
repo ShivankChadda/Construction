@@ -22,6 +22,11 @@ sites:
     name: Diglipur
     letter: D
     aliases: [diglipur site]
+  - code: CBY
+    name: Campbell Bay
+    letter: C            # item refs look like C17
+    aliases: [campbell, great nicobar]   # add how the group writes it, e.g. "c/b" (not "car nicobar": that's NIC)
+    # "MV Campbell Bay" in a dispatch post is read as the ship, not this site.
 
 people:
   # Site engineers — send requirements, confirm deliveries, report usage
@@ -43,6 +48,10 @@ people:
     role: engineer
     site: KAM
   # TODO: "Agr Sup Raseed" is tagged on Diglipur dispatches — add him here if he receives material.
+  - name: "Campbell Bay Engineer"   # TODO: real name and number; confirms what arrives at Campbell Bay
+    phone: "9000000009"
+    role: engineer
+    site: CBY
 
   # Logistics manager — builds purchase slips, marks dispatch
   - name: Abbas

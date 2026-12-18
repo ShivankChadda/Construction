@@ -156,5 +156,6 @@ Sit with Abbas and your father, or use three phones whose numbers are in the ros
 ## Later
 
 - **Change people or vendors**: edit `config/roster.yaml`, then `docker compose restart bot`. A person's phone number is their identity, so update it before they switch numbers.
+- **Add a site**: add it under `sites:` in `config/roster.yaml` with its own `code` and `letter` (Campbell Bay is `CBY` / `C` in the example), add its engineer under `people:`, then `docker compose restart bot`. Up to 10 sites get a one-tap site choice.
 - **Update the bot**: `git pull`, then `docker compose up -d --build`.
 - **Something looks wrong**: `docker compose logs --tail 100 bot`.

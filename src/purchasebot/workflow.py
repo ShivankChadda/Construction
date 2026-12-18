@@ -38,7 +38,7 @@ from .rates import record as record_rate
 from .roster import READERS, Person, Roster
 from .signing import Signer, canonical, verify_code
 from .speech import Speech, SpeechError
-from .whatsapp import REENGAGEMENT_ERROR, Incoming, WhatsApp, WhatsAppError
+from .whatsapp import MAX_BUTTONS, MAX_LIST_ROWS, REENGAGEMENT_ERROR, Incoming, WhatsApp, WhatsAppError
 
 log = logging.getLogger(__name__)
 
@@ -563,10 +563,20 @@ class Bot:
                        f"{items}\n\nIf anything is wrong, tell him."))
 
     def _ask_site_for(self, p: Person, token: str, preview: str) -> None:
-        if len(self.roster.sites) <= 3:
-            self._buttons(p, f"Which site is this for?\n_{preview}_", [(f"SITE:{s.code}:{token}", s.name) for s in self.roster.sites])
-        else:
+        if not self._pick_site(p, f"Which site is this for?\n_{preview}_", f":{token}"):
             self._text(p, f"Which site is this for? Forward it again with the site name.\n_{preview}_")
+
+    def _pick_site(self, p: Person, body: str, id_suffix: str = "") -> bool:
+        """One tap to choose a site: buttons for up to 3 sites, a list for up to 10. False if there are more."""
+        choices = [(f"SITE:{s.code}{id_suffix}", s.name) for s in self.roster.sites]
+        if len(choices) <= MAX_BUTTONS:
+            self._buttons(p, body, choices)
+        elif len(choices) <= MAX_LIST_ROWS:
+            wamid = self.wa.send_list(p.phone, body, "Choose site", choices)
+            self.db.record_outbound(wamid, p.phone, "info", "")
+        else:
+            return False
+        return True
 
     def _auto_requisition(self, p: Person, site_code: str, content: Content, parsed) -> int:
         engineers = self.roster.engineers_for(site_code)
@@ -645,9 +655,7 @@ class Bot:
         self.db.set_state(p.phone, "AWAIT_SITE", {"kind": kind, "text": content.text, "source": content.source,
                                                   "heard": content.heard, "path": content.saved_path, "mime": mime})
         preview = content.text.strip().splitlines()[0][:80] if content.text.strip() else "(photo)"
-        if len(self.roster.sites) <= 3:
-            self._buttons(p, f"{question}\n_{preview}_", [(f"SITE:{s.code}", s.name) for s in self.roster.sites])
-        else:
+        if not self._pick_site(p, f"{question}\n_{preview}_"):
             self._text(p, f"{question} Reply with the site name.\n_{preview}_")
 
     def _site_chosen(self, p: Person, site_code: str, token: str | None = None) -> None:
@@ -1496,8 +1504,8 @@ class Bot:
             return self._text(p, f"PS-{number:04d} is not an approved slip.")
         rest = re.sub(r"^\s*\w+\s*", "", approval.strip_slip_ref(text))
         words = rest.split()
-        site = self.roster.find_site(words[0]) if words else None
-        carrier = " ".join(words[1:] if site else words)
+        site, used = self.roster.site_at_start(words)  # "Campbell Bay MV Swaraj Dweep": site, then carrier
+        carrier = " ".join(words[used:])
         made = []
         for sc in ([site.code] if site else slip.sites()):
             lines = store.undispatched_lines(self.db, sc, slip.id)

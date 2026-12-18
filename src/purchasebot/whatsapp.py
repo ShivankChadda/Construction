@@ -19,6 +19,9 @@ log = logging.getLogger(__name__)
 REENGAGEMENT_ERROR = 131047
 
 MAX_BUTTON_TITLE = 20
+MAX_BUTTONS = 3
+MAX_LIST_ROWS = 10  # an interactive list holds up to 10 rows: used when there are more than 3 choices
+MAX_ROW_TITLE = 24
 MAX_BODY = 1024
 MAX_TEXT = 4096
 
@@ -48,6 +51,7 @@ class Incoming:
 class WhatsApp(Protocol):
     def send_text(self, to: str, text: str, reply_to: str = "") -> str: ...
     def send_buttons(self, to: str, body: str, buttons: list[tuple[str, str]], footer: str = "", reply_to: str = "") -> str: ...
+    def send_list(self, to: str, body: str, button: str, rows: list[tuple[str, str]]) -> str: ...
     def send_document(self, to: str, path: str, caption: str = "", filename: str = "") -> str: ...
     def send_template(self, to: str, name: str, lang: str, body_params: list[str], button_payload: str = "") -> str: ...
     def download_media(self, media_id: str) -> tuple[bytes, str]: ...
@@ -191,6 +195,17 @@ class CloudWhatsApp:
             payload["context"] = {"message_id": reply_to}
         return self._post(payload)
 
+    def send_list(self, to: str, body: str, button: str, rows: list[tuple[str, str]]) -> str:
+        """A list message: one button that opens up to 10 choices. A tap comes back like a button reply."""
+        interactive = {
+            "type": "list",
+            "body": {"text": _trim(body, MAX_BODY)},
+            "action": {"button": _trim(button, MAX_BUTTON_TITLE), "sections": [{"rows": [
+                {"id": rid, "title": _trim(title, MAX_ROW_TITLE)} for rid, title in rows[:MAX_LIST_ROWS]
+            ]}]},
+        }
+        return self._post({"to": to, "type": "interactive", "interactive": interactive})
+
     def upload_media(self, path: str) -> str:
         mime = mimetypes.guess_type(path)[0] or "application/octet-stream"
         with open(path, "rb") as fh:
@@ -240,9 +255,9 @@ class CloudWhatsApp:
 class Sent:
     wamid: str
     to: str
-    kind: str  # text | buttons | document | template
+    kind: str  # text | buttons | list | document | template
     body: str
-    buttons: list[tuple[str, str]] = field(default_factory=list)
+    buttons: list[tuple[str, str]] = field(default_factory=list)  # buttons, or a list's rows
     path: str = ""
     reply_to: str = ""
 
@@ -273,6 +288,9 @@ class FakeWhatsApp:
 
     def send_buttons(self, to, body, buttons, footer="", reply_to=""):
         return self._record(Sent(self._id(), to, "buttons", body + (f"\n_{footer}_" if footer else ""), list(buttons[:3]), reply_to=reply_to))
+
+    def send_list(self, to, body, button, rows):
+        return self._record(Sent(self._id(), to, "list", body + f"\n[{button}]", list(rows[:MAX_LIST_ROWS])))
 
     def send_document(self, to, path, caption="", filename=""):
         return self._record(Sent(self._id(), to, "document", caption, path=path))

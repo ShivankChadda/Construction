@@ -43,7 +43,8 @@ def build_bot(settings: Settings, *, wa: WhatsApp | None = None, parser: Parser 
         if isinstance(parser, RuleParser):
             log.warning("ANTHROPIC_API_KEY missing; using the simple rule-based parser")
     if speech is None:
-        speech = SarvamSpeech(settings.sarvam_api_key, settings.sarvam_model) if settings.sarvam_api_key else NoSpeech()
+        speech = (SarvamSpeech(settings.sarvam_api_key, settings.sarvam_model, extra_terms=[s.name for s in roster.sites])
+                  if settings.sarvam_api_key else NoSpeech())
     if gsync is None and use_google and settings.google_auth_mode != "none":
         if settings.google_sheet_id and settings.google_drive_root_folder_id:
             gsync = GoogleSync(settings)

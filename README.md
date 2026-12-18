@@ -2,7 +2,7 @@
 
 A WhatsApp bot that runs site purchases for a multi-site construction company and makes leakage visible:
 
-1. **Site requirements** (Nicobar, Kamorta, Diglipur) keep coming into the *Kailash Material* group as text, **voice notes in Hindi**, or **photos of handwritten lists**. Abbas forwards each one to the bot, or engineers message the bot directly. The bot turns it into a clean, numbered requirement for the right site.
+1. **Site requirements** (Nicobar, Kamorta, Diglipur, Campbell Bay) keep coming into the *Kailash Material* group as text, **voice notes in Hindi**, or **photos of handwritten lists**. Abbas forwards each one to the bot, or engineers message the bot directly. The bot turns it into a clean, numbered requirement for the right site.
 2. **Logistics (Abbas)** sees every open item, sorted by site, and says (usually by voice) **which shop** each item comes from, with no prices: *"N17 N18 Om Traders, N19 nahi mila, N20 already sent"*. Items not available stay pending with the reason; items already sent or not needed are closed and the site is told.
 3. **The approver** gets the **purchase list** on WhatsApp as a PDF plus a summary: per site, each item's shop and the **last rate paid** (from recorded bills and Zoho Books), an estimated value, and alerts. He replies **"haan"**, **"no"**, or **"3 nahi"**, or taps a button.
 4. On approval the bot issues the signed list and **one signed challan per shop** (no prices) with **his name, initials stamp, verification code and QR code**. Shops supply on credit only against their challan; the QR shows whether it is genuine, already billed or expired.
@@ -54,7 +54,7 @@ The group keeps running the company exactly as it does now. The AI works alongsi
 | Who | What they do |
 |---|---|
 | Engineers, supervisors | **Nothing new.** They keep posting requirements in the group (text, photos, voice notes). When the Purchase Desk messages them about a dispatch, they tap **✅ All received**. If they forget, they get one reminder after 2 days. |
-| Abbas | Once or twice a day he selects the new requirement posts in the group and **forwards them all at once** to the Purchase Desk. The bot logs each one under the right site and sends **one summary**. Any message that doesn't name a site gets three site buttons; chat and reminders are skipped. He forwards his own dispatch posts the same way. Prices go in his chat with the bot (`N12 Om Traders 420`). Each morning he gets **today's list**: what each site is waiting for, how long, and what's approved but not sent. |
+| Abbas | Once or twice a day he selects the new requirement posts in the group and **forwards them all at once** to the Purchase Desk. The bot logs each one under the right site and sends **one summary**. Any message that doesn't name a site gets a one-tap site choice (buttons, or a list past three sites); chat and reminders are skipped. He forwards his own dispatch posts the same way. Prices go in his chat with the bot (`N12 Om Traders 420`). Each morning he gets **today's list**: what each site is waiting for, how long, and what's approved but not sent. |
 | Dad | Priced slips with alerts arrive in his chat with the Purchase Desk. He replies as he does in the group ("haan", "Abbas do it", "3 nahi"). Each evening he gets a **site-by-site summary**: what's waiting, what's in transit, shortages, spend. |
 
 What the AI does with it:
@@ -84,7 +84,7 @@ Open [`docs/trial.html`](docs/trial.html) in a browser for a guided, clickable t
 pip install -e '.[dev]'
 purchasebot demo            # scripted run: 3 sites → slip → question → partial approval → delivery → stock
 purchasebot simulate        # chat as anyone:  @abbas fwd: Diglipur site requirements -- welding goggles 10 nos   @father ^ yes
-pytest                      # 97 tests
+pytest                      # 141 tests
 ```
 
 Without `ANTHROPIC_API_KEY`, the demo and simulator use a simple offline parser that understands lines like *"cement 50 bags"*. With the key, Claude reads Hinglish, abbreviations, voice transcripts and photos.

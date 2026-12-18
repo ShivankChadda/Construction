@@ -25,8 +25,9 @@ KEYTERMS = [
     "cement", "OPC", "PPC", "TMT", "sariya", "gitti", "rodi", "balu", "reti", "sand", "aggregate", "brick",
     "eent", "binding wire", "shuttering", "plywood", "bags", "brass", "cft", "kg", "ton", "Fe500", "12 mm",
     "16 mm", "8 mm", "10 mm", "20 mm", "PVC pipe", "GI pipe", "paint", "primer", "nails", "kil", "tiles",
-    "waterproofing", "diesel", "mixer", "vibrator", "Nicobar", "Kamorta", "Diglipur", "Abbas", "urgent",
+    "waterproofing", "diesel", "mixer", "vibrator", "Abbas", "urgent",
 ]
+MAX_KEYTERMS = 50
 
 
 class SpeechError(Exception):
@@ -38,15 +39,17 @@ class Speech(Protocol):
 
 
 class SarvamSpeech:
-    def __init__(self, api_key: str, model: str = "saaras:v4", timeout: float = 60.0):
+    def __init__(self, api_key: str, model: str = "saaras:v4", timeout: float = 60.0, extra_terms: list[str] = ()):
         self.api_key = api_key
         self.model = model
         self.http = httpx.Client(timeout=timeout)
+        # Site names come from the roster, so a new site is heard right without a code change.
+        self.keyterms = list(dict.fromkeys([*extra_terms, *KEYTERMS]))[:MAX_KEYTERMS]
 
     def _post(self, audio: bytes, filename: str, mime: str) -> httpx.Response:
         data = {"model": self.model, "language_code": "unknown"}
         if self.model.startswith("saaras:v4"):
-            data["keyterms"] = json.dumps(KEYTERMS)
+            data["keyterms"] = json.dumps(self.keyterms)
         headers = {"api-subscription-key": self.api_key} if self.api_key else {}
         return self.http.post(SARVAM_STT_URL, headers=headers, data=data, files={"file": (filename, audio, mime)})
 

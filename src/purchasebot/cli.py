@@ -263,7 +263,7 @@ class Harness:
         self.echo(f"\n{p.name} ▶ {'↪ forwarded from group: ' if forwarded else ''}{text}")
         ctx = ""
         if quote_last:
-            ctx = next((s.wamid for s in reversed(self.wa.to(p.phone)) if s.kind in ("text", "buttons")), "")
+            ctx = next((s.wamid for s in reversed(self.wa.to(p.phone)) if s.kind in ("text", "buttons", "list")), "")
         self.bot.handle(Incoming(wamid=self._wamid(), phone=p.phone, kind="text", text=text, context_id=ctx,
                                  forwarded=forwarded))
 
@@ -280,7 +280,9 @@ class Harness:
         from .whatsapp import Incoming
 
         p = self.person(name)
-        last = self.wa.last(p.phone, "buttons")
+        last = next((s for s in reversed(self.wa.to(p.phone)) if s.kind in ("buttons", "list")), None)
+        if last is None:
+            raise SystemExit(f"{p.name} has no buttons to tap")
         bid, title = last.buttons[index - 1]
         self.echo(f"\n{p.name} ▶ [taps {title}]")
         self.bot.handle(Incoming(wamid=self._wamid(), phone=p.phone, kind="button", button_id=bid, text=title))

@@ -15,6 +15,8 @@ from pathlib import Path
 import yaml
 
 ROLES = {"engineer", "logistics", "approver", "observer", "accounts"}
+# "MV", "M.V.", "M/V" just before a place name: the name is a ship's (MV Campbell Bay, MV Swaraj Dweep).
+VESSEL_BEFORE = re.compile(r"(?<![a-z0-9])m\s?[./]?\s?v\.?\s*$")
 # Roles that read along: copies of approved lists and the evening summary. Accounts also get shop bills.
 READERS = ("observer", "accounts")
 
@@ -87,29 +89,52 @@ class Roster:
     def engineers_for(self, site_code: str) -> list[Person]:
         return [x for x in self.people if x.role == "engineer" and x.site == site_code]
 
+    def _exact_site(self, text: str) -> Site | None:
+        t = " ".join(text.lower().split()).strip(",.:;-")
+        for s in self.sites:
+            if t in {s.code.lower(), s.name.lower(), *[a.lower() for a in s.aliases]}:
+                return s
+        return None
+
     def find_site(self, text: str) -> Site | None:
         """Match 'Nicobar', 'nic', 'Kamorta', 'Komoota' (fuzzy) to a site."""
         t = text.strip().lower()
         if not t:
             return None
-        for s in self.sites:
-            names = {s.code.lower(), s.name.lower(), *[a.lower() for a in s.aliases]}
-            if t in names:
-                return s
+        exact = self._exact_site(t)
+        if exact:
+            return exact
         candidates = {n: s for s in self.sites for n in (s.name.lower(), *[a.lower() for a in s.aliases])}
         match = difflib.get_close_matches(t, list(candidates), n=1, cutoff=0.75)
         return candidates[match[0]] if match else None
 
+    def site_at_start(self, words: list[str]) -> tuple[Site | None, int]:
+        """The site named at the start of a command and how many words it took:
+        ["Campbell", "Bay", "MV", "Swaraj", "Dweep"] -> (Campbell Bay, 2). (None, 0) if none."""
+        for n in (3, 2):
+            if len(words) >= n:
+                site = self._exact_site(" ".join(words[:n]))
+                if site:
+                    return site, n
+        site = self.find_site(words[0]) if words else None
+        return site, (1 if site else 0)
+
     def find_site_in_text(self, text: str) -> Site | None:
         """The one site a message talks about ("Diglipur site requirements", "Car Nicobar Sector",
-        "ship to C/N"). None if no site or more than one is mentioned."""
+        "ship to C/N"). None if no site or more than one is mentioned.
+
+        The longest name wins where names overlap ("Great Nicobar" is not also "Nicobar"), and a
+        name right after "MV" is a ship, not a site ("loaded in MV Campbell Bay")."""
         t = text.lower()
-        hits = set()
+        hits: list[tuple[int, int, str]] = []
         for s in self.sites:
             for n in (s.name, *s.aliases):
-                if re.search(rf"(?<![a-z0-9]){re.escape(n.lower())}(?![a-z0-9])", t):
-                    hits.add(s.code)
-        return self.site(hits.pop()) if len(hits) == 1 else None
+                for m in re.finditer(rf"(?<![a-z0-9]){re.escape(n.lower())}(?![a-z0-9])", t):
+                    if not VESSEL_BEFORE.search(t[: m.start()]):
+                        hits.append((m.start(), m.end(), s.code))
+        codes = {c for a, b, c in hits
+                 if not any(a2 <= a and b <= b2 and (b2 - a2) > (b - a) for a2, b2, _ in hits)}
+        return self.site(codes.pop()) if len(codes) == 1 else None
 
     def site_by_letter(self, letter: str) -> Site | None:
         return next((s for s in self.sites if s.letter.upper() == letter.upper()), None)
